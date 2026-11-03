@@ -12,6 +12,7 @@ import { FloatingSymbols } from "@/components/sections/floating-symbols";
 import { siteConfig } from "@/lib/site-config";
 import { useSiteSettings } from "@/hooks/use-site-settings";
 import { useCurrency } from "@/components/providers/currency-provider";
+import { useSiteData } from "@/components/providers/site-data-provider";
 import { selectionPricePKR } from "@/lib/pricing";
 import type { Course } from "@/lib/courses";
 
@@ -19,6 +20,9 @@ export default function CartPage() {
   const { items, removeItem, clearCart } = useCart();
   const { settings } = useSiteSettings();
   const { format } = useCurrency();
+  // Follow the admin menu: if the Courses item is hidden there, the courses pages aren't offered here either.
+  const navigation = useSiteData()?.navigation ?? [];
+  const coursesAvailable = navigation.length === 0 || navigation.some((n) => n.href === "/courses");
   const [courseList, setCourseList] = useState<Course[] | null>(null);
 
   // Prices are looked up live (not stored in the cart) so admin price changes apply.
@@ -156,14 +160,16 @@ export default function CartPage() {
                   Thank you for your interest in TAG Educators. Our team will get back to you with a confirmation shortly.
                 </p>
                 <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:justify-center">
-                  <Link
-                    href="/courses"
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-8 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
-                    style={{ background: "linear-gradient(135deg, #6b2f78, #a855c4)" }}
-                  >
-                    Browse More Courses
-                    <ArrowRight className="h-5 w-5" />
-                  </Link>
+                  {coursesAvailable && (
+                    <Link
+                      href="/courses"
+                      className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-8 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
+                      style={{ background: "linear-gradient(135deg, #6b2f78, #a855c4)" }}
+                    >
+                      Browse More Courses
+                      <ArrowRight className="h-5 w-5" />
+                    </Link>
+                  )}
                   <a
                     href={whatsappUrl}
                     target="_blank"
@@ -193,19 +199,34 @@ export default function CartPage() {
                   <ShoppingCart className="h-12 w-12" strokeWidth={1.5} />
                 </div>
                 <h2 className="mt-8 font-display text-3xl font-bold text-foreground">
-                  No Courses Selected Yet
+                  {coursesAvailable ? "No Courses Selected Yet" : "Courses Are Not Available Yet"}
                 </h2>
                 <p className="mt-4 text-base text-muted-foreground">
-                  Browse our courses and add the ones you would like to try.
+                  {coursesAvailable
+                    ? "Browse our courses and add the ones you would like to try."
+                    : "Courses are not available yet. For more information, contact us on WhatsApp."}
                 </p>
-                <Link
-                  href="/courses"
-                  className="mt-10 inline-flex h-12 items-center justify-center gap-2 rounded-full px-8 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
-                  style={{ background: "linear-gradient(135deg, #6b2f78, #a855c4)" }}
-                >
-                  Browse Courses
-                  <ArrowRight className="h-5 w-5" />
-                </Link>
+                {coursesAvailable ? (
+                  <Link
+                    href="/courses"
+                    className="mt-10 inline-flex h-12 items-center justify-center gap-2 rounded-full px-8 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
+                    style={{ background: "linear-gradient(135deg, #6b2f78, #a855c4)" }}
+                  >
+                    Browse Courses
+                    <ArrowRight className="h-5 w-5" />
+                  </Link>
+                ) : (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-10 inline-flex h-12 items-center justify-center gap-2 rounded-full px-8 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
+                    style={{ background: "linear-gradient(135deg, #6b2f78, #a855c4)" }}
+                  >
+                    <MessageCircle className="h-5 w-5" />
+                    Contact Us on WhatsApp
+                  </a>
+                )}
               </motion.div>
             ) : (
               <div
@@ -286,16 +307,18 @@ export default function CartPage() {
                     </AnimatePresence>
                   </div>
 
-                  <div className="mt-5">
-                    <Link
-                      href="/courses"
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold transition-all hover:gap-2.5"
-                      style={{ color: "#b472cc" }}
-                    >
-                      <Plus className="h-4 w-4" />
-                      Add more courses
-                    </Link>
-                  </div>
+                  {coursesAvailable && (
+                    <div className="mt-5">
+                      <Link
+                        href="/courses"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold transition-all hover:gap-2.5"
+                        style={{ color: "#b472cc" }}
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add more courses
+                      </Link>
+                    </div>
+                  )}
 
                   {/* Registration form */}
                   <div className="mt-10">
@@ -405,12 +428,14 @@ export default function CartPage() {
 
   
 
-                    <Link
-                      href="/courses"
-                      className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm font-semibold text-foreground transition-all hover:border-[#b472cc] hover:text-[#b472cc] active:scale-95"
-                    >
-                      Add More Courses
-                    </Link>
+                    {coursesAvailable && (
+                      <Link
+                        href="/courses"
+                        className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm font-semibold text-foreground transition-all hover:border-[#b472cc] hover:text-[#b472cc] active:scale-95"
+                      >
+                        Add More Courses
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

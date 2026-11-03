@@ -1,10 +1,12 @@
 ﻿'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { siteConfig } from '@/lib/site-config';
 import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { usePageSections, findSection, sectionVisibilityClass } from '@/hooks/use-page-sections';
+import { useSiteData } from '@/components/providers/site-data-provider';
 
 type CTASectionProps = {
   variant?: 'dark' | 'light';
@@ -40,6 +42,14 @@ export function CTASection({
   const description = ctaData?.description || 'Explore our courses and find the right learning path for you. Your journey to A* starts here.';
   const primaryCta = ctaData?.primaryCta;
   const secondaryCta = ctaData?.secondaryCta;
+
+  // Follow the admin menu: if the Courses item is hidden there, the button stays but explains instead of navigating.
+  const navigation = useSiteData()?.navigation ?? [];
+  const coursesAvailable = navigation.length === 0 || navigation.some((n) => n.href === '/courses');
+  const primaryHref = primaryCta?.href || '/courses';
+  const primaryIsCourses = /^\/courses(\/|$)/.test(primaryHref);
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const whatsappHref = secondaryCta?.href || siteConfig.whatsappUrl;
 
   if (ctaSection?.hidden) return null;
   const visibilityClass = sectionVisibilityClass(ctaSection);
@@ -121,13 +131,25 @@ export function CTASection({
               {description}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Link
-                href={primaryCta?.href || '/courses'}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
-                style={{ background: 'linear-gradient(135deg, #6b2f78, #a855c4)' }}
-              >
-                {primaryCta?.label || 'Explore Courses'}
-              </Link>
+              {primaryIsCourses && !coursesAvailable ? (
+                <button
+                  type="button"
+                  onClick={() => setShowUnavailable((v) => !v)}
+                  aria-expanded={showUnavailable}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
+                  style={{ background: 'linear-gradient(135deg, #6b2f78, #a855c4)' }}
+                >
+                  {primaryCta?.label || 'Explore Courses'}
+                </button>
+              ) : (
+                <Link
+                  href={primaryHref}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 hover:-translate-y-0.5 active:scale-95"
+                  style={{ background: 'linear-gradient(135deg, #6b2f78, #a855c4)' }}
+                >
+                  {primaryCta?.label || 'Explore Courses'}
+                </Link>
+              )}
               <a
                 href={secondaryCta?.href || siteConfig.whatsappUrl}
                 target="_blank"
@@ -141,6 +163,25 @@ export function CTASection({
                 {secondaryCta?.label || 'Contact Us'}
               </a>
             </div>
+
+            {showUnavailable && primaryIsCourses && !coursesAvailable && (
+              <p
+                role="status"
+                className={`mx-auto mt-6 max-w-xl rounded-2xl border px-5 py-4 text-[0.95rem] leading-relaxed ${isBoxLight ? 'border-ocean/20 bg-ocean/5 text-foreground' : 'border-white/14 bg-white/5 text-white/80'}`}
+              >
+                Courses are not available yet. For more information,{' '}
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-2"
+                  style={{ color: '#b472cc' }}
+                >
+                  contact us on WhatsApp
+                </a>
+                .
+              </p>
+            )}
           </div>
         </motion.div>
       </div>

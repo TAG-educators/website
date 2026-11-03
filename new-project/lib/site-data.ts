@@ -20,7 +20,7 @@ async function getPages(): Promise<SiteData['pages']> {
   }
 }
 
-async function getNavigation(): Promise<SiteData['navigation']> {
+export async function getNavigation(): Promise<SiteData['navigation']> {
   if (!supabase) return [];
   try {
     const { data, error } = await supabase

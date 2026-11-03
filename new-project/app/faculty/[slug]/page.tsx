@@ -7,6 +7,7 @@ import { PageLayout } from '@/components/sections/page-layout';
 import { AnimatedSection } from '@/components/sections/animated-section';
 import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { getFacultyBySlug, getCourses } from '@/lib/supabase-data';
+import { getNavigation } from '@/lib/site-data';
 import { faculty as localFaculty } from '@/lib/faculty';
 import { siteConfig } from '@/lib/site-config';
 
@@ -33,6 +34,9 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
   if (!member) notFound();
 
   const allCourses = await getCourses();
+  // Follow the admin menu: if the Courses item is hidden there, don't link to it here either.
+  const navigation = await getNavigation();
+  const showCoursesLink = navigation.length === 0 || navigation.some((n) => n.href === '/courses');
   const taughtCourses = allCourses.filter((c) =>
     member.subjects.some((s) => s === c.name || s === 'Multiple Subjects')
   );
@@ -75,10 +79,11 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
       <section className="relative overflow-hidden bg-ocean-deeper pb-20 md:pb-28" data-header-theme="dark">
         <FloatingSymbols subject={taughtCourses[0]?.slug} />
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-[380px_1fr] mt-8 md:mt-12">
+          <div className="grid gap-10 lg:grid-cols-[380px_1fr] lg:items-start mt-8 md:mt-12">
 
             {/* Left: Photo card */}
-            <AnimatedSection animation="fade-up">
+            {/* lg:mt-12 = height of the "About …" heading (2rem) + its gap (1rem), so the card starts level with the bio card */}
+            <AnimatedSection animation="fade-up" className="lg:mt-12">
               <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-premium">
                 {/* Photo (placeholder icon when no photo is set) */}
                 <div
@@ -142,7 +147,7 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
             </AnimatedSection>
 
             {/* Right: Bio + details */}
-            <AnimatedSection animation="fade-up" delay={0.15} className="pt-20 md:pt-24">
+            <AnimatedSection animation="fade-up" delay={0.15}>
               <h2 className="font-display text-2xl font-bold text-white">
                 About {member.name.split(' ')[0]}
               </h2>
@@ -210,13 +215,15 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
 
               {/* Action buttons */}
               <div className="mt-10 flex flex-wrap gap-4">
-                <Link
-                  href="/courses"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-7 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 active:scale-95"
-                  style={{ background: 'linear-gradient(135deg, #6b2f78, #a855c4)' }}
-                >
-                  View Courses
-                </Link>
+                {showCoursesLink && (
+                  <Link
+                    href="/courses"
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-7 text-base font-semibold text-white shadow-[0_4px_16px_-4px_rgba(107,47,120,0.5)] transition-all hover:brightness-110 active:scale-95"
+                    style={{ background: 'linear-gradient(135deg, #6b2f78, #a855c4)' }}
+                  >
+                    View Courses
+                  </Link>
+                )}
                 <a
                   href={siteConfig.whatsappUrl}
                   target="_blank"
