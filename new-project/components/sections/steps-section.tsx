@@ -101,16 +101,17 @@ export function StepsSection() {
           </h2>
         </motion.div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 flex flex-wrap justify-center gap-6">
           {testimonialItems.map((item, i) => (
             <motion.div
               key={item.name + i}
+              className="flex w-full sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]"
               initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
               whileInView={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.1, margin: '0px 0px -40px 0px' }}
               transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
             >
-              <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-white p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-premium-lg hover:border-[#b472cc]/30">
+              <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-white p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-premium-lg hover:border-[#b472cc]/30">
                 {/* Quote mark decoration */}
                 <div
                   className="pointer-events-none absolute right-5 top-3 font-serif text-[4.5rem] leading-none opacity-15"

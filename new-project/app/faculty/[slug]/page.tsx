@@ -41,6 +41,17 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
     member.subjects.some((s) => s === c.name || s === 'Multiple Subjects')
   );
 
+  // Admin-set headings; blank falls back to the default text.
+  const headings = {
+    experience: member.sectionHeadings?.experience?.trim() || 'Experience',
+    qualifications: member.sectionHeadings?.qualifications?.trim() || 'Qualifications / Affiliations',
+    expertise: member.sectionHeadings?.expertise?.trim() || 'What Students Learn',
+    coursesTaught: member.sectionHeadings?.coursesTaught?.trim() || 'Courses Taught',
+  };
+  const hasExperience = member.experience.trim() !== '';
+  const hasQualifications = member.qualifications.length > 0;
+  const showDetailsBox = hasExperience || hasQualifications || member.cambridgeCertified;
+
   return (
     <PageLayout>
       {/* Page Hero   dark purple */}
@@ -156,48 +167,60 @@ export default async function FacultyProfilePage({ params }: { params: { slug: s
               </div>
 
               {/* Experience & Qualifications box */}
-              <div className="mt-6 rounded-xl border border-border bg-white p-5">
-                <p className="text-[0.82rem] text-muted-foreground">Experience</p>
-                <p className="mt-1 font-medium text-foreground">{member.experience}</p>
-                <div className="mt-4 border-t border-border pt-4">
-                  <p className="text-[0.82rem] text-muted-foreground">Qualifications / Affiliations</p>
-                  <div className="mt-2 space-y-2">
-                    {member.qualifications.map((qual) => (
-                      <div key={qual} className="flex items-start gap-2">
-                        <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: '#b472cc' }} />
-                        <span className="text-[0.92rem] text-foreground">{qual}</span>
+              {showDetailsBox && (
+                <div className="mt-6 divide-y divide-border rounded-xl border border-border bg-white p-5">
+                  {hasExperience && (
+                    <div className="pb-4 last:pb-0">
+                      <p className="text-[0.82rem] text-muted-foreground">{headings.experience}</p>
+                      <p className="mt-1 font-medium text-foreground">{member.experience}</p>
+                    </div>
+                  )}
+                  {hasQualifications && (
+                    <div className="py-4 first:pt-0 last:pb-0">
+                      <p className="text-[0.82rem] text-muted-foreground">{headings.qualifications}</p>
+                      <div className="mt-2 space-y-2">
+                        {member.qualifications.map((qual) => (
+                          <div key={qual} className="flex items-start gap-2">
+                            <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: '#b472cc' }} />
+                            <span className="text-[0.92rem] text-foreground">{qual}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {member.cambridgeCertified && (
+                    <div className="pt-4 first:pt-0">
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.82rem] font-medium"
+                        style={{ background: 'rgba(107, 47, 120, 0.1)', color: '#b472cc' }}
+                      >
+                        <BadgeCheck className="h-4 w-4" />
+                        Cambridge Certified
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* What Students Learn */}
+              {member.expertise.length > 0 && (
+                <>
+                  <h3 className="mt-8 font-display text-xl font-bold text-white">{headings.expertise}</h3>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {member.expertise.map((item) => (
+                      <div key={item} className="flex items-center gap-2.5 text-[0.92rem] text-white/80">
+                        <span style={{ color: '#b472cc' }}>✦</span>
+                        {item}
                       </div>
                     ))}
                   </div>
-                </div>
-                {member.cambridgeCertified && (
-                  <div className="mt-4 border-t border-border pt-4">
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.82rem] font-medium"
-                      style={{ background: 'rgba(107, 47, 120, 0.1)', color: '#b472cc' }}
-                    >
-                      <BadgeCheck className="h-4 w-4" />
-                      Cambridge Certified
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* What Students Learn */}
-              <h3 className="mt-8 font-display text-xl font-bold text-white">What Students Learn</h3>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {member.expertise.map((item) => (
-                  <div key={item} className="flex items-center gap-2.5 text-[0.92rem] text-white/80">
-                    <span style={{ color: '#b472cc' }}>✦</span>
-                    {item}
-                  </div>
-                ))}
-              </div>
+                </>
+              )}
 
               {/* Courses Taught */}
               {taughtCourses.length > 0 && (
                 <>
-                  <h3 className="mt-8 font-display text-xl font-bold text-white">Courses Taught</h3>
+                  <h3 className="mt-8 font-display text-xl font-bold text-white">{headings.coursesTaught}</h3>
                   <div className="mt-4 flex flex-wrap gap-3">
                     {taughtCourses.map((course) => (
                       <Link

@@ -5,7 +5,7 @@
 // ============================================================
 
 import { supabase } from "./supabase";
-import type { Teacher, Level } from "./types";
+import type { Teacher, Level, TeacherSectionHeadings } from "./types";
 
 // ---------- DB row shape (snake_case from Supabase) ----------
 interface TeacherRow {
@@ -26,6 +26,8 @@ interface TeacherRow {
   badges: string[];
   stats: { num: string; label: string }[];
   featured: boolean;
+  sort_order?: number;
+  section_headings?: TeacherSectionHeadings | null;
   updated_at: string;
 }
 
@@ -49,6 +51,8 @@ function rowToTeacher(row: TeacherRow): Teacher {
     badges: row.badges ?? [],
     stats: row.stats ?? [],
     featured: row.featured,
+    sortOrder: row.sort_order ?? 0,
+    sectionHeadings: row.section_headings ?? {},
     updatedAt: row.updated_at,
   };
 }
@@ -71,15 +75,25 @@ function teacherToRow(t: Partial<Teacher>): Partial<TeacherRow> {
   if (t.badges !== undefined) row.badges = t.badges;
   if (t.stats !== undefined) row.stats = t.stats;
   if (t.featured !== undefined) row.featured = t.featured;
+  if (t.sortOrder !== undefined) row.sort_order = t.sortOrder;
+  if (t.sectionHeadings !== undefined) row.section_headings = t.sectionHeadings;
   return row;
 }
 
 // ---------- API ----------
 export async function fetchTeachers(): Promise<{ data: Teacher[]; error: string | null }> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("teachers")
     .select("*")
+    .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
+  // Falls back to name order if the sort_order migration hasn't been run yet.
+  if (error) {
+    ({ data, error } = await supabase
+      .from("teachers")
+      .select("*")
+      .order("name", { ascending: true }));
+  }
   if (error) return { data: [], error: error.message };
   return { data: (data as TeacherRow[]).map(rowToTeacher), error: null };
 }
@@ -109,9 +123,16 @@ export async function fetchTeacherBySlug(
 }
 
 export async function createTeacher(
-  t: Omit<Teacher, "id" | "updatedAt">,
+  t: Omit<Teacher, "id" | "updatedAt" | "sortOrder" | "sectionHeadings"> & { sectionHeadings?: TeacherSectionHeadings },
 ): Promise<{ data: Teacher | null; error: string | null }> {
   const row = teacherToRow(t);
+  // New teachers go to the end of the list.
+  const { data: last, error: lastErr } = await supabase
+    .from("teachers")
+    .select("sort_order")
+    .order("sort_order", { ascending: false })
+    .limit(1);
+  if (!lastErr) row.sort_order = ((last?.[0] as { sort_order?: number } | undefined)?.sort_order ?? -1) + 1;
   const { data, error } = await supabase
     .from("teachers")
     .insert(row)
@@ -134,6 +155,18 @@ export async function updateTeacher(
     .single();
   if (error) return { data: null, error: error.message };
   return { data: rowToTeacher(data as TeacherRow), error: null };
+}
+
+export async function reorderTeachers(
+  updates: { id: string; sortOrder: number }[],
+): Promise<{ error: string | null }> {
+  const results = await Promise.all(
+    updates.map((u) =>
+      supabase.from("teachers").update({ sort_order: u.sortOrder }).eq("id", u.id),
+    ),
+  );
+  const failed = results.find((r) => r.error);
+  return { error: failed?.error ? failed.error.message : null };
 }
 
 export async function deleteTeacher(

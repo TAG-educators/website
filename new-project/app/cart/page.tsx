@@ -37,7 +37,9 @@ export default function CartPage() {
 
   const priceFor = (item: (typeof items)[number]): number | null => {
     const course = courseList?.find((c) => c.slug === item.slug);
-    return course && course.price > 0 ? selectionPricePKR(course.price, item.selectedLevel) : null;
+    if (!course) return null;
+    const price = selectionPricePKR(course, item.selectedLevel);
+    return price > 0 ? price : null;
   };
   const totalPKR = items.reduce((sum, item) => sum + (priceFor(item) ?? 0), 0);
   const hasUnpricedItem = items.some((item) => priceFor(item) === null);

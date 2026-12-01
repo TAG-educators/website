@@ -12,6 +12,12 @@ export type FacultyMember = {
   expertise: string[];
   badges: string[];
   stats: { num: string; label: string }[];
+  sectionHeadings?: {
+    experience?: string;
+    qualifications?: string;
+    expertise?: string;
+    coursesTaught?: string;
+  };
 };
 
 // The existing TAG Educators website does not publish individual tutor names.

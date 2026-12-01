@@ -54,6 +54,7 @@ export function getCourses(): Course[] {
       topics: [], whatYouWillLearn: [], benefits: [], teacherIds: teacherIds as string[],
       price: price as number, originalPrice: 0, currency: "USD", status: status as Status, featured: featured as boolean,
       startDate: startDate as string | null, batchSize: batchSize as number,
+      sortOrder: index, levelPrices: {},
       updatedAt: `2026-09-${25 - index}T10:00:00Z`,
     })),
   ];
@@ -72,7 +73,7 @@ export function getTeachers(): Teacher[] {
       role: "", description: description as string, qualifications: [],
       subjects: subjects as string[], levels: levels as Level[], yearsExperience: yearsExperience as number,
       cambridgeCertified: false, imageQuery: "", experience: "", expertise: [], badges: [], stats: [],
-      featured: featured as boolean, updatedAt: "2026-09-22T10:00:00Z",
+      featured: featured as boolean, sortOrder: 0, sectionHeadings: {}, updatedAt: "2026-09-22T10:00:00Z",
     })),
   ];
 }
@@ -293,6 +294,8 @@ export function getNewCourse(): Course {
     featured: false,
     startDate: null,
     batchSize: 12,
+    sortOrder: 0,
+    levelPrices: {},
     updatedAt: new Date().toISOString(),
   };
 }
@@ -316,6 +319,8 @@ export function getNewTeacher(): Teacher {
     badges: [],
     stats: [],
     featured: false,
+    sortOrder: 0,
+    sectionHeadings: {},
     updatedAt: new Date().toISOString(),
   };
 }

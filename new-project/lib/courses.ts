@@ -13,6 +13,7 @@ export type Course = {
   benefits: string[];
   originalPrice: number;
   price: number;
+  levelPrices?: Record<string, { price: number; originalPrice: number }>;
 };
 
 export const courses: Course[] = [

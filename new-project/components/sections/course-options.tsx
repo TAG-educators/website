@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Clock, Calendar, Check, GraduationCap, BookOpen, Award } from 'lucide-react';
 import type { Course } from '@/lib/courses';
 import { useCurrency } from '@/components/providers/currency-provider';
-import { SUBJECT_PRICE_RATIO } from '@/lib/pricing';
+import { SUBJECT_PRICE_RATIO, levelPriceFor } from '@/lib/pricing';
 
 type BatchSchedule = {
   days: string;
@@ -76,6 +76,7 @@ export function CourseOptions({
           const selected = selectedLevels.includes(level);
           const batch = schedules?.[idx] ?? null;
           const Icon = levelIcons[level] ?? GraduationCap;
+          const levelPrice = levelPriceFor(course, level);
           return (
             <button
               key={level}
@@ -137,12 +138,12 @@ export function CourseOptions({
                 <div className="flex items-center justify-between">
                   <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>Price</span>
                   <span className="rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider" style={selected ? { background: 'rgba(255,255,255,0.2)', color: '#fff' } : { background: 'rgba(107,47,120,0.1)', color: '#b472cc' }}>
-                    Save {format(course.originalPrice - course.price)}
+                    Save {format(levelPrice.originalPrice - levelPrice.price)}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-2">
-                  <span className={`text-[0.82rem] line-through ${selected ? 'text-white/40' : 'text-muted-foreground'}`}>{format(course.originalPrice)}</span>
-                  <span className={`text-[1.1rem] font-bold ${selected ? 'text-white' : 'text-foreground'}`}>{format(course.price)}</span>
+                  <span className={`text-[0.82rem] line-through ${selected ? 'text-white/40' : 'text-muted-foreground'}`}>{format(levelPrice.originalPrice)}</span>
+                  <span className={`text-[1.1rem] font-bold ${selected ? 'text-white' : 'text-foreground'}`}>{format(levelPrice.price)}</span>
                 </div>
               </div>
             </button>
@@ -163,6 +164,11 @@ export function CourseOptions({
             {activeSubLevels.map((subLevel, idx) => {
               const selected = selectedSubLevels.includes(subLevel);
               const batch = schedules?.[idx % batchSchedules.length] ?? null;
+              // Priced from the selected level this subject belongs to, matching the cart.
+              const parentLevel = selectedLevels.find((lvl) => course.subLevels?.[lvl]?.includes(subLevel)) ?? course.levels[0];
+              const parentPrice = levelPriceFor(course, parentLevel);
+              const subPrice = Math.round(parentPrice.price * SUBJECT_PRICE_RATIO);
+              const subOriginal = Math.round(parentPrice.originalPrice * SUBJECT_PRICE_RATIO);
               return (
                 <button
                   key={subLevel}
@@ -217,12 +223,12 @@ export function CourseOptions({
                     <div className="flex items-center justify-between">
                       <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>Price</span>
                       <span className="rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider" style={selected ? { background: 'rgba(255,255,255,0.2)', color: '#fff' } : { background: 'rgba(107,47,120,0.1)', color: '#b472cc' }}>
-                        Save {format(Math.round(course.originalPrice * SUBJECT_PRICE_RATIO) - Math.round(course.price * SUBJECT_PRICE_RATIO))}
+                        Save {format(subOriginal - subPrice)}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-2">
-                      <span className={`text-[0.82rem] line-through ${selected ? 'text-white/40' : 'text-muted-foreground'}`}>{format(Math.round(course.originalPrice * SUBJECT_PRICE_RATIO))}</span>
-                      <span className={`text-[1.1rem] font-bold ${selected ? 'text-white' : 'text-foreground'}`}>{format(Math.round(course.price * SUBJECT_PRICE_RATIO))}</span>
+                      <span className={`text-[0.82rem] line-through ${selected ? 'text-white/40' : 'text-muted-foreground'}`}>{format(subOriginal)}</span>
+                      <span className={`text-[1.1rem] font-bold ${selected ? 'text-white' : 'text-foreground'}`}>{format(subPrice)}</span>
                     </div>
                   </div>
                 </button>

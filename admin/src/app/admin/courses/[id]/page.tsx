@@ -40,8 +40,25 @@ function blankCourse(): Course {
     featured: false,
     startDate: null,
     batchSize: 12,
+    sortOrder: 0,
+    levelPrices: {},
     updatedAt: new Date().toISOString(),
   };
+}
+
+// Courses saved before per-level pricing only have one price; use it as each level's starting value.
+function withLevelPriceDefaults(c: Course): Course {
+  const levelPrices = { ...c.levelPrices };
+  for (const l of c.levels) {
+    if (!levelPrices[l]) levelPrices[l] = { price: c.price, originalPrice: c.originalPrice };
+  }
+  return { ...c, levelPrices };
+}
+
+function saveErrorMessage(error: string): string {
+  return error.includes("level_prices")
+    ? "Couldn't save per-level prices. Run admin/supabase/add-course-level-prices.sql in Supabase first, then save again."
+    : error;
 }
 
 export default function CourseEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -72,7 +89,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
       if (error || !data) {
         setNotFound(true);
       } else {
-        setCourse(data);
+        setCourse(withLevelPriceDefaults(data));
       }
       setLoading(false);
     });
@@ -82,6 +99,16 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
 
   function update<K extends keyof Course>(key: K, value: Course[K]) {
     setCourse((c) => ({ ...c, [key]: value }));
+  }
+
+  function updateLevelPrice(level: string, field: "price" | "originalPrice", value: number) {
+    setCourse((c) => ({
+      ...c,
+      levelPrices: {
+        ...c.levelPrices,
+        [level]: { ...(c.levelPrices[level] ?? { price: 0, originalPrice: 0 }), [field]: value },
+      },
+    }));
   }
 
   function toggleTeacher(teacherId: string) {
@@ -98,6 +125,13 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     setError(null);
     setSaved(false);
 
+    // Only keep prices for levels the course still has.
+    const levelPrices = Object.fromEntries(
+      course.levels.map((l) => [l, course.levelPrices[l] ?? { price: 0, originalPrice: 0 }]),
+    );
+    // The single price fields mirror the first priced level, for lists and older pages.
+    const defaultPrice = course.levels.map((l) => levelPrices[l]).find((p) => p.price > 0);
+
     const payload = {
       title: course.title,
       slug: course.slug,
@@ -113,8 +147,9 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
       whatYouWillLearn: course.whatYouWillLearn,
       benefits: course.benefits,
       teacherIds: course.teacherIds,
-      price: course.price,
-      originalPrice: course.originalPrice,
+      price: defaultPrice?.price ?? 0,
+      originalPrice: defaultPrice?.originalPrice ?? 0,
+      levelPrices,
       currency: course.currency,
       status: course.status,
       featured: course.featured,
@@ -125,7 +160,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     if (isNew) {
       const { data, error } = await createCourse(payload);
       if (error) {
-        setError(error);
+        setError(saveErrorMessage(error));
         setSaving(false);
         return;
       }
@@ -133,7 +168,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     } else {
       const { error } = await updateCourse(id, payload);
       if (error) {
-        setError(error);
+        setError(saveErrorMessage(error));
         setSaving(false);
         return;
       }
@@ -240,22 +275,6 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                 ))}
               </Select>
             </Field>
-            <Field label="Original Price (PKR)" hint="Strike-through value shown before the discounted price.">
-              <Input
-                type="number"
-                value={course.originalPrice === 0 ? "" : course.originalPrice}
-                onChange={(e) => update("originalPrice", e.target.value === "" ? 0 : Number(e.target.value))}
-                placeholder="35000"
-              />
-            </Field>
-            <Field label="Discounted Price (PKR)" hint="Discounted price shown to students.">
-              <Input
-                type="number"
-                value={course.price === 0 ? "" : course.price}
-                onChange={(e) => update("price", e.target.value === "" ? 0 : Number(e.target.value))}
-                placeholder="21000"
-              />
-            </Field>
             <Field label="Batch Size">
               <Input
                 type="number"
@@ -311,6 +330,47 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                 </select>
               </div>
             </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Pricing by Level" />
+          <div className="p-4">
+            {course.levels.length === 0 ? (
+              <p className="text-[13px] text-ink-faint">Add a level above to set its price.</p>
+            ) : (
+              <div className="grid gap-3">
+                {course.levels.map((lvl) => {
+                  const lp = course.levelPrices[lvl];
+                  return (
+                    <div key={lvl} className="grid sm:grid-cols-[140px_1fr_1fr] gap-3 items-end">
+                      <div className="text-[13px] font-medium text-ink sm:pb-2">{lvl}</div>
+                      <Field label="Original Price (PKR)" hint="Strike-through value.">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={!lp || lp.originalPrice === 0 ? "" : lp.originalPrice}
+                          onChange={(e) => updateLevelPrice(lvl, "originalPrice", e.target.value === "" ? 0 : Number(e.target.value))}
+                          placeholder="35000"
+                        />
+                      </Field>
+                      <Field label="Discounted Price (PKR)" hint="Price students pay.">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={!lp || lp.price === 0 ? "" : lp.price}
+                          onChange={(e) => updateLevelPrice(lvl, "price", e.target.value === "" ? 0 : Number(e.target.value))}
+                          placeholder="21000"
+                        />
+                      </Field>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mt-3 text-[12px] text-ink-faint">
+              Each level is priced on its own. A level left empty uses the first level&apos;s price on the website.
+            </p>
           </div>
         </Card>
 

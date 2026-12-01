@@ -32,6 +32,8 @@ create table if not exists public.teachers (
   badges          text[] not null default '{}',
   stats           jsonb not null default '[]'::jsonb,
   featured        boolean not null default false,
+  sort_order      integer not null default 0,
+  section_headings jsonb not null default '{}'::jsonb,
   updated_at      timestamptz not null default now()
 );
 
@@ -59,6 +61,8 @@ create table if not exists public.courses (
   featured        boolean not null default false,
   start_date      date,
   batch_size      integer not null default 0,
+  sort_order      integer not null default 0,
+  level_prices    jsonb not null default '{}'::jsonb,
   updated_at      timestamptz not null default now()
 );
 

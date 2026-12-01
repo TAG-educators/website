@@ -5,7 +5,7 @@
 // ============================================================
 
 import { supabase } from "./supabase";
-import type { Course, Level, Status } from "./types";
+import type { Course, Level, LevelPrice, Status } from "./types";
 
 // ---------- DB row shape (snake_case from Supabase) ----------
 interface CourseRow {
@@ -31,10 +31,20 @@ interface CourseRow {
   featured: boolean;
   start_date: string | null;
   batch_size: number;
+  sort_order?: number;
+  level_prices?: Record<string, Partial<LevelPrice>> | null;
   updated_at: string;
 }
 
 // ---------- Mappers ----------
+function parseLevelPrices(raw: CourseRow["level_prices"]): Record<string, LevelPrice> {
+  const out: Record<string, LevelPrice> = {};
+  for (const [level, v] of Object.entries(raw ?? {})) {
+    out[level] = { price: Number(v?.price) || 0, originalPrice: Number(v?.originalPrice) || 0 };
+  }
+  return out;
+}
+
 function rowToCourse(row: CourseRow): Course {
   return {
     id: row.id,
@@ -59,6 +69,8 @@ function rowToCourse(row: CourseRow): Course {
     featured: row.featured,
     startDate: row.start_date,
     batchSize: row.batch_size,
+    sortOrder: row.sort_order ?? 0,
+    levelPrices: parseLevelPrices(row.level_prices),
     updatedAt: row.updated_at,
   };
 }
@@ -86,6 +98,8 @@ function courseToRow(c: Partial<Course>): Partial<CourseRow> {
   if (c.featured !== undefined) row.featured = c.featured;
   if (c.startDate !== undefined) row.start_date = c.startDate;
   if (c.batchSize !== undefined) row.batch_size = c.batchSize;
+  if (c.sortOrder !== undefined) row.sort_order = c.sortOrder;
+  if (c.levelPrices !== undefined) row.level_prices = c.levelPrices;
   return row;
 }
 
@@ -94,14 +108,19 @@ export async function fetchCourses(): Promise<{ data: Course[]; error: string | 
   // Use a fresh fetch to avoid stale cached results
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const headers = { apikey: anonKey, Authorization: "Bearer " + anonKey };
   try {
-    const res = await fetch(`${supabaseUrl}/rest/v1/courses?select=*&order=title`, {
-      headers: {
-        apikey: anonKey,
-        Authorization: "Bearer " + anonKey,
-      },
+    // Falls back to title order if the sort_order migration hasn't been run yet.
+    let res = await fetch(`${supabaseUrl}/rest/v1/courses?select=*&order=sort_order.asc,title.asc`, {
+      headers,
       cache: "no-store",
     });
+    if (res.status === 400) {
+      res = await fetch(`${supabaseUrl}/rest/v1/courses?select=*&order=title`, {
+        headers,
+        cache: "no-store",
+      });
+    }
     if (!res.ok) return { data: [], error: `HTTP ${res.status}` };
     const rows = (await res.json()) as CourseRow[];
     return { data: rows.map(rowToCourse), error: null };
@@ -135,9 +154,16 @@ export async function fetchCourseBySlug(
 }
 
 export async function createCourse(
-  c: Omit<Course, "id" | "updatedAt">,
+  c: Omit<Course, "id" | "updatedAt" | "sortOrder" | "levelPrices"> & { levelPrices?: Course["levelPrices"] },
 ): Promise<{ data: Course | null; error: string | null }> {
   const row = courseToRow(c);
+  // New courses go to the end of the list.
+  const { data: last, error: lastErr } = await supabase
+    .from("courses")
+    .select("sort_order")
+    .order("sort_order", { ascending: false })
+    .limit(1);
+  if (!lastErr) row.sort_order = ((last?.[0] as { sort_order?: number } | undefined)?.sort_order ?? -1) + 1;
   const { data, error } = await supabase
     .from("courses")
     .insert(row)
@@ -160,6 +186,18 @@ export async function updateCourse(
     .single();
   if (error) return { data: null, error: error.message };
   return { data: rowToCourse(data as CourseRow), error: null };
+}
+
+export async function reorderCourses(
+  updates: { id: string; sortOrder: number }[],
+): Promise<{ error: string | null }> {
+  const results = await Promise.all(
+    updates.map((u) =>
+      supabase.from("courses").update({ sort_order: u.sortOrder }).eq("id", u.id),
+    ),
+  );
+  const failed = results.find((r) => r.error);
+  return { error: failed?.error ? failed.error.message : null };
 }
 
 export async function deleteCourse(

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Trash2, Star } from "lucide-react";
 import { fetchTeacherById, createTeacher, updateTeacher, deleteTeacher } from "@/lib/teachers";
-import type { Teacher, Level } from "@/lib/types";
+import type { Teacher, Level, TeacherSectionHeadings } from "@/lib/types";
+import { EditableHeadingField } from "@/components/ui/EditableHeadingField";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -34,8 +35,18 @@ function blankTeacher(): Teacher {
     badges: [],
     stats: [],
     featured: false,
+    sortOrder: 0,
+    sectionHeadings: {},
     updatedAt: new Date().toISOString(),
   };
+}
+
+const HIDDEN_WHEN_EMPTY = "Click the pencil to rename this heading on the website. Hidden on the website when left empty.";
+
+function saveErrorMessage(error: string): string {
+  return error.includes("section_headings")
+    ? "Couldn't save the headings. Run admin/supabase/add-teacher-section-headings.sql in Supabase first, then save again."
+    : error;
 }
 
 export default function TeacherEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -79,6 +90,10 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
     setTeacher((t) => ({ ...t, [key]: value }));
   }
 
+  function setHeading(key: keyof TeacherSectionHeadings, value: string) {
+    setTeacher((t) => ({ ...t, sectionHeadings: { ...t.sectionHeadings, [key]: value } }));
+  }
+
   async function handleSave() {
     setSaving(true);
     setError(null);
@@ -101,12 +116,13 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
       badges: teacher.badges,
       stats: teacher.stats,
       featured: teacher.featured,
+      sectionHeadings: teacher.sectionHeadings,
     };
 
     if (isNew) {
       const { data, error } = await createTeacher(payload);
       if (error) {
-        setError(error);
+        setError(saveErrorMessage(error));
         setSaving(false);
         return;
       }
@@ -115,7 +131,7 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
     } else {
       const { error } = await updateTeacher(id, payload);
       if (error) {
-        setError(error);
+        setError(saveErrorMessage(error));
         setSaving(false);
         return;
       }
@@ -248,9 +264,14 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
                 className="min-h-[160px]"
               />
             </Field>
-            <Field label="Experience summary">
+            <EditableHeadingField
+              heading={teacher.sectionHeadings.experience}
+              fallback="Experience"
+              onChange={(v) => setHeading("experience", v)}
+              hint={HIDDEN_WHEN_EMPTY}
+            >
               <Textarea value={teacher.experience} onChange={(e) => update("experience", e.target.value)} />
-            </Field>
+            </EditableHeadingField>
           </div>
         </Card>
 
@@ -277,7 +298,19 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
                 placeholder="O Level, A Level"
               />
             </Field>
-            <Field label="Qualifications / Affiliations (comma-separated)">
+            <EditableHeadingField
+              heading={teacher.sectionHeadings.coursesTaught}
+              fallback="Courses Taught"
+              onChange={(v) => setHeading("coursesTaught", v)}
+              hint="Listed on the website from the subjects above; hidden when none match a course."
+            />
+            <EditableHeadingField
+              heading={teacher.sectionHeadings.qualifications}
+              fallback="Qualifications / Affiliations"
+              suffix="(comma-separated)"
+              onChange={(v) => setHeading("qualifications", v)}
+              hint={HIDDEN_WHEN_EMPTY}
+            >
               <Input
                 value={qualificationsInput}
                 onChange={(e) => {
@@ -286,8 +319,14 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
                 }}
                 placeholder="PhD in Physics, Cambridge Certified"
               />
-            </Field>
-            <Field label="Expertise (comma-separated)">
+            </EditableHeadingField>
+            <EditableHeadingField
+              heading={teacher.sectionHeadings.expertise}
+              fallback="What Students Learn"
+              suffix="(comma-separated)"
+              onChange={(v) => setHeading("expertise", v)}
+              hint={HIDDEN_WHEN_EMPTY}
+            >
               <Input
                 value={expertiseInput}
                 onChange={(e) => {
@@ -296,7 +335,7 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
                 }}
                 placeholder="Mechanics, Past papers"
               />
-            </Field>
+            </EditableHeadingField>
             <Field label="Badges (comma-separated)">
               <Input
                 value={badgesInput}
@@ -309,6 +348,7 @@ export default function TeacherEditPage({ params }: { params: Promise<{ id: stri
             </Field>
           </div>
         </Card>
+
 
         <Card>
           <CardHeader title="Visibility" />

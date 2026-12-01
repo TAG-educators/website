@@ -8,6 +8,11 @@ export type Status = "draft" | "published" | "archived";
 
 export type Level = "O Level" | "A Level" | "AS Level" | "A2 Level" | "IGCSE";
 
+export interface LevelPrice {
+  price: number;
+  originalPrice: number;
+}
+
 export interface Course {
   id: string;
   title: string;
@@ -31,6 +36,8 @@ export interface Course {
   featured: boolean;
   startDate: string | null;
   batchSize: number;
+  sortOrder: number;
+  levelPrices: Record<string, LevelPrice>;
   updatedAt: string;
 }
 
@@ -52,7 +59,17 @@ export interface Teacher {
   badges: string[];
   stats: { num: string; label: string }[];
   featured: boolean;
+  sortOrder: number;
+  sectionHeadings: TeacherSectionHeadings;
   updatedAt: string;
+}
+
+// Headings on the public faculty profile page; blank means "use the default".
+export interface TeacherSectionHeadings {
+  experience?: string;
+  qualifications?: string;
+  expertise?: string;
+  coursesTaught?: string;
 }
 
 export interface Page {

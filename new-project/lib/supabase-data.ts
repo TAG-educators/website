@@ -16,10 +16,15 @@ import { courseResources as localResources, type CourseResources } from './resou
 export async function getCourses(): Promise<Course[]> {
   if (!supabase) return localCourses;
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('courses')
       .select('*')
+      .order('sort_order')
       .order('title');
+    // Falls back to title order if the sort_order migration hasn't been run yet.
+    if (error) {
+      ({ data, error } = await supabase.from('courses').select('*').order('title'));
+    }
     if (error) return localCourses;
     if (!data) return localCourses;
 
@@ -41,6 +46,11 @@ export async function getCourses(): Promise<Course[]> {
         benefits: row.benefits?.length ? row.benefits : [],
         originalPrice: Number(row.original_price) > 0 ? Number(row.original_price) : 0,
         price: Number(row.price) > 0 ? Number(row.price) : 0,
+        levelPrices: Object.fromEntries(
+          Object.entries((row.level_prices ?? {}) as Record<string, { price?: number; originalPrice?: number }>).map(
+            ([level, p]) => [level, { price: Number(p?.price) || 0, originalPrice: Number(p?.originalPrice) || 0 }]
+          )
+        ),
       };
     });
   } catch {
@@ -57,10 +67,15 @@ export async function getCourseBySlug(slug: string): Promise<Course | null> {
 export async function getFaculty(): Promise<FacultyMember[]> {
   if (!supabase) return localFaculty;
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('teachers')
       .select('*')
+      .order('sort_order')
       .order('name');
+    // Falls back to name order if the sort_order migration hasn't been run yet.
+    if (error) {
+      ({ data, error } = await supabase.from('teachers').select('*').order('name'));
+    }
     if (error) return localFaculty;
     if (!data) return localFaculty;
 
@@ -88,6 +103,7 @@ export async function getFaculty(): Promise<FacultyMember[]> {
         expertise: row.expertise?.length ? row.expertise : [],
         badges: row.badges?.length ? row.badges : [],
         stats,
+        sectionHeadings: row.section_headings ?? {},
       };
     });
   } catch {
