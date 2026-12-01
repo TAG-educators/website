@@ -34,6 +34,7 @@ export async function getCourses(): Promise<Course[]> {
       // Admin-managed sub-levels win; older rows fall back to the hard-coded list.
       const subLevels: Record<string, string[]> = {};
       const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number }>> = {};
+      const subLevelSchedules: Record<string, Record<string, { days: string; time: string; durationMins: number }>> = {};
       for (const [level, list] of Object.entries((row.sub_levels ?? {}) as Record<string, any[]>)) {
         if (!Array.isArray(list)) continue;
         const named = list.filter((s) => typeof s?.name === 'string' && s.name.trim() !== '');
@@ -42,6 +43,12 @@ export async function getCourses(): Promise<Course[]> {
         subLevelPrices[level] = Object.fromEntries(
           named.map((s) => [s.name.trim(), { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }])
         );
+        const timed = named.filter((s) => typeof s.time === 'string' && s.time !== '');
+        if (timed.length > 0) {
+          subLevelSchedules[level] = Object.fromEntries(
+            timed.map((s) => [s.name.trim(), { days: String(s.days ?? ''), time: s.time, durationMins: Number(s.durationMins) || 0 }])
+          );
+        }
       }
       const hasDbSubLevels = Object.keys(subLevels).length > 0;
 
@@ -53,6 +60,7 @@ export async function getCourses(): Promise<Course[]> {
         levels: row.levels?.length ? row.levels : ['O Level/IGCSE', 'AS Level', 'A2 Level'],
         subLevels: hasDbSubLevels ? subLevels : local?.subLevels,
         subLevelPrices: hasDbSubLevels ? subLevelPrices : undefined,
+        subLevelSchedules: hasDbSubLevels ? subLevelSchedules : undefined,
         levelSchedules: Object.fromEntries(
           Object.entries((row.level_schedules ?? {}) as Record<string, any>)
             .filter(([, s]) => typeof s?.time === 'string' && s.time !== '')

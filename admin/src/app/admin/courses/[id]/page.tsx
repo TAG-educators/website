@@ -439,14 +439,15 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                     <div className="sm:pl-[152px] grid gap-2">
                       {subs.length > 0 && (
                         <div className="hidden sm:grid grid-cols-[1fr_1fr_1fr_28px] gap-2 text-[11px] font-medium text-ink-faint uppercase tracking-wide">
-                          <span>Sub-level</span>
-                          <span>Original (PKR)</span>
-                          <span>Discounted (PKR)</span>
+                          <span>Sub-level · Days</span>
+                          <span>Original (PKR) · Time (PKT)</span>
+                          <span>Discounted (PKR) · Mins</span>
                           <span />
                         </div>
                       )}
                       {subs.map((s, i) => (
-                        <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
+                        <div key={i} className="grid gap-2 rounded-[6px] bg-bg-muted p-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
                           <Input
                             className="col-span-2 sm:col-span-1"
                             value={s.name}
@@ -481,10 +482,36 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                             </button>
                           </div>
                         </div>
+                        {/* Optional own timing; empty time = use the level's timing */}
+                        <div className="grid grid-cols-3 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
+                          <Input
+                            value={s.days}
+                            onChange={(e) => updateSubLevel(lvl, i, { days: e.target.value })}
+                            placeholder={course.levelSchedules[lvl]?.days || "Days"}
+                            aria-label={`${s.name || "Sub-level"} days`}
+                          />
+                          <Input
+                            type="time"
+                            value={s.time}
+                            onChange={(e) => updateSubLevel(lvl, i, { time: e.target.value })}
+                            aria-label={`${s.name || "Sub-level"} time (Pakistan time)`}
+                          />
+                          <Input
+                            type="number"
+                            min="0"
+                            value={s.durationMins || ""}
+                            onChange={(e) => updateSubLevel(lvl, i, { durationMins: e.target.value === "" ? 0 : Number(e.target.value) })}
+                            placeholder={course.levelSchedules[lvl]?.durationMins ? String(course.levelSchedules[lvl].durationMins) : "Mins"}
+                            aria-label={`${s.name || "Sub-level"} duration in minutes`}
+                          />
+                        </div>
+                        </div>
                       ))}
                       <button
                         type="button"
-                        onClick={() => setSubLevels(lvl, [...subs, { name: "", price: 0, originalPrice: 0 }])}
+                        onClick={() =>
+                          setSubLevels(lvl, [...subs, { name: "", price: 0, originalPrice: 0, days: "", time: "", durationMins: 0 }])
+                        }
                         className="justify-self-start inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:text-accent-hover"
                       >
                         <Plus size={13} /> Add sub-level to {lvl}
@@ -499,8 +526,8 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
               Each level is priced on its own. A level left empty uses the first level&apos;s price on the website.
               Sub-levels are optional: when a level has them, students must pick at least one. A sub-level without a
               price is charged at 40% of its level&apos;s price. Batch time is entered in Pakistan time and shown to
-              each visitor in their own timezone; a level without a time keeps the default timing. Sub-levels use
-              their level&apos;s timing.
+              each visitor in their own timezone; a level without a time keeps the default timing. Each sub-level can
+              have its own days, time and duration (second row); leave its time empty to use the level&apos;s timing.
             </p>
           </div>
         </Card>

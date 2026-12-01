@@ -10,7 +10,7 @@ import { advanceVoyageStage } from '@/components/sections/voyage-tracker';
 import type { Course } from '@/lib/courses';
 import { siteConfig } from '@/lib/site-config';
 import { SUBJECT_SEPARATOR } from '@/lib/pricing';
-import { batchForLevel, convertToLocal } from '@/lib/schedule';
+import { batchForLevel, batchForSubLevel, convertToLocal } from '@/lib/schedule';
 
 
 export function CourseRegistration({ course }: { course: Course }) {
@@ -70,7 +70,8 @@ export function CourseRegistration({ course }: { course: Course }) {
         subPicksFor(level).forEach((effectiveSelection) => {
           const key = `${course.slug}-${effectiveSelection}`;
           if (!hasItem(key)) {
-            const batch = batchForLevel(course, level);
+            const sub = effectiveSelection.slice(`${level}${SUBJECT_SEPARATOR}`.length);
+            const batch = batchForSubLevel(course, level, sub);
             const local = batch ? convertToLocal(batch.timeUTC) : null;
             addItem({
               slug: course.slug,

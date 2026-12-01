@@ -13,15 +13,16 @@ export interface LevelPrice {
   originalPrice: number;
 }
 
-export interface SubLevel extends LevelPrice {
-  name: string;
-}
-
 // Batch timing for one level; time is Pakistan time "HH:MM" (24h).
 export interface LevelSchedule {
   days: string;
   time: string;
   durationMins: number;
+}
+
+// A sub-level without its own time uses its level's timing.
+export interface SubLevel extends LevelPrice, LevelSchedule {
+  name: string;
 }
 
 export interface Course {

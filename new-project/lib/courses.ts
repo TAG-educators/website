@@ -18,6 +18,8 @@ export type Course = {
   subLevelPrices?: Record<string, Record<string, { price: number; originalPrice: number }>>;
   // level -> batch timing; time is Pakistan time "HH:MM"
   levelSchedules?: Record<string, { days: string; time: string; durationMins: number }>;
+  // level -> sub-level name -> own batch timing (only when the admin set a time)
+  subLevelSchedules?: Record<string, Record<string, { days: string; time: string; durationMins: number }>>;
 };
 
 export const courses: Course[] = [

@@ -33,6 +33,23 @@ export function batchForLevel(course: Pick<Course, 'levels' | 'levelSchedules'>,
   return idx >= 0 ? DEFAULT_BATCH_SCHEDULES[idx] ?? null : null;
 }
 
+// A sub-level's own timing wins; days/duration left blank borrow the level's.
+export function batchForSubLevel(
+  course: Pick<Course, 'levels' | 'levelSchedules' | 'subLevelSchedules'>,
+  level: string,
+  subLevel: string
+): BatchSchedule | null {
+  const levelBatch = batchForLevel(course, level);
+  const own = course.subLevelSchedules?.[level]?.[subLevel];
+  const ownUtc = own?.time ? pktToUtc(own.time) : null;
+  if (!own || !ownUtc) return levelBatch;
+  return {
+    days: own.days || levelBatch?.days || '',
+    timeUTC: ownUtc,
+    durationMins: own.durationMins || levelBatch?.durationMins || 0,
+  };
+}
+
 export function convertToLocal(timeUTC: string): { time: string; tz: string } {
   const [hours, minutes] = timeUTC.split(':').map(Number);
   const now = new Date();

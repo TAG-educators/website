@@ -5,7 +5,7 @@ import { Clock, Calendar, Check, GraduationCap, BookOpen, Award } from 'lucide-r
 import type { Course } from '@/lib/courses';
 import { useCurrency } from '@/components/providers/currency-provider';
 import { SUBJECT_SEPARATOR, levelPriceFor, subLevelPriceFor } from '@/lib/pricing';
-import { batchForLevel, convertToLocal } from '@/lib/schedule';
+import { batchForLevel, batchForSubLevel, convertToLocal, type BatchSchedule } from '@/lib/schedule';
 
 type LocalBatch = { days: string; time: string; tz: string; duration: number };
 
@@ -33,15 +33,22 @@ export function CourseOptions({
   const [schedules, setSchedules] = useState<Record<string, LocalBatch> | null>(null);
   const { format, convert, currency } = useCurrency();
 
+  // Keyed by level, and by "Level — Sub-level" for sub-levels.
   useEffect(() => {
-    const byLevel: Record<string, LocalBatch> = {};
+    const out: Record<string, LocalBatch> = {};
+    const toLocal = (b: BatchSchedule): LocalBatch => {
+      const { time, tz } = convertToLocal(b.timeUTC);
+      return { days: b.days, time, tz, duration: b.durationMins };
+    };
     for (const level of course.levels) {
       const b = batchForLevel(course, level);
-      if (!b) continue;
-      const { time, tz } = convertToLocal(b.timeUTC);
-      byLevel[level] = { days: b.days, time, tz, duration: b.durationMins };
+      if (b) out[level] = toLocal(b);
+      for (const sub of course.subLevels?.[level] ?? []) {
+        const sb = batchForSubLevel(course, level, sub);
+        if (sb) out[`${level}${SUBJECT_SEPARATOR}${sub}`] = toLocal(sb);
+      }
     }
-    setSchedules(byLevel);
+    setSchedules(out);
   }, [course]);
   const anyBatch = schedules ? Object.values(schedules)[0] : undefined;
 
@@ -151,7 +158,7 @@ export function CourseOptions({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {activeSubLevels.map(({ level, sub, key }) => {
               const selected = selectedSubLevels.includes(key);
-              const batch = schedules?.[level] ?? null;
+              const batch = schedules?.[key] ?? null;
               const { price: subPrice, originalPrice: subOriginal } = subLevelPriceFor(course, level, sub);
               return (
                 <button

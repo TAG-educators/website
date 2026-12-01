@@ -52,7 +52,14 @@ function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]
     if (!Array.isArray(list)) continue;
     out[level] = list
       .filter((s) => typeof s?.name === "string" && s.name.trim() !== "")
-      .map((s) => ({ name: s.name!.trim(), price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }));
+      .map((s) => ({
+        name: s.name!.trim(),
+        price: Number(s.price) || 0,
+        originalPrice: Number(s.originalPrice) || 0,
+        days: String(s.days ?? ""),
+        time: String(s.time ?? ""),
+        durationMins: Number(s.durationMins) || 0,
+      }));
   }
   return out;
 }
