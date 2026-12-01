@@ -4,19 +4,10 @@ import { useEffect, useState } from 'react';
 import { Clock, Calendar, Check, GraduationCap, BookOpen, Award } from 'lucide-react';
 import type { Course } from '@/lib/courses';
 import { useCurrency } from '@/components/providers/currency-provider';
-import { SUBJECT_PRICE_RATIO, levelPriceFor } from '@/lib/pricing';
+import { SUBJECT_SEPARATOR, levelPriceFor, subLevelPriceFor } from '@/lib/pricing';
+import { batchForLevel, convertToLocal } from '@/lib/schedule';
 
-type BatchSchedule = {
-  days: string;
-  timeUTC: string;
-  durationMins: number;
-};
-
-const batchSchedules: BatchSchedule[] = [
-  { days: 'Mon & Wed', timeUTC: '14:00', durationMins: 90 },
-  { days: 'Tue & Thu', timeUTC: '16:00', durationMins: 90 },
-  { days: 'Sat', timeUTC: '09:00', durationMins: 120 },
-];
+type LocalBatch = { days: string; time: string; tz: string; duration: number };
 
 const levelIcons: Record<string, typeof GraduationCap> = {
   'O Level/IGCSE': GraduationCap,
@@ -24,16 +15,6 @@ const levelIcons: Record<string, typeof GraduationCap> = {
   'A2 Level': Award,
   'A Level': Award,
 };
-
-function convertToLocal(timeUTC: string): { time: string; tz: string } {
-  const [hours, minutes] = timeUTC.split(':').map(Number);
-  const now = new Date();
-  const utcDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hours, minutes));
-  const localTime = utcDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
-  const tzShort = tz.split('/').pop()?.replace('_', ' ') || 'Local';
-  return { time: localTime, tz: tzShort };
-}
 
 export function CourseOptions({
   course,
@@ -48,20 +29,27 @@ export function CourseOptions({
   selectedSubLevels: string[];
   onToggleSubLevel: (subLevel: string) => void;
 }) {
-  const [schedules, setSchedules] = useState<{ days: string; time: string; tz: string; duration: number }[] | null>(null);
+  // Keyed by level; computed after mount because it depends on the visitor's timezone.
+  const [schedules, setSchedules] = useState<Record<string, LocalBatch> | null>(null);
   const { format, convert, currency } = useCurrency();
 
   useEffect(() => {
-    const converted = batchSchedules.map((b) => {
+    const byLevel: Record<string, LocalBatch> = {};
+    for (const level of course.levels) {
+      const b = batchForLevel(course, level);
+      if (!b) continue;
       const { time, tz } = convertToLocal(b.timeUTC);
-      return { days: b.days, time, tz, duration: b.durationMins };
-    });
-    setSchedules(converted);
-  }, []);
+      byLevel[level] = { days: b.days, time, tz, duration: b.durationMins };
+    }
+    setSchedules(byLevel);
+  }, [course]);
+  const anyBatch = schedules ? Object.values(schedules)[0] : undefined;
 
-  const activeSubLevels = selectedLevels
-    .flatMap((lvl) => course.subLevels?.[lvl] ?? [])
-    .filter((sub, i, arr) => arr.indexOf(sub) === i);
+  // One card per (level, sub-level); the key matches the cart label "Level — Sub-level".
+  const activeSubLevels = selectedLevels.flatMap((level) =>
+    (course.subLevels?.[level] ?? []).map((sub) => ({ level, sub, key: `${level}${SUBJECT_SEPARATOR}${sub}` }))
+  );
+  const showLevelOnSubCards = selectedLevels.filter((l) => (course.subLevels?.[l]?.length ?? 0) > 0).length > 1;
 
   return (
     <div className="mb-16">
@@ -72,9 +60,9 @@ export function CourseOptions({
         <h2 className="font-display text-2xl font-bold text-white">Choose your level</h2>
       </div>
         <div className={`grid gap-4 sm:grid-cols-2 ${course.levels.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
-        {course.levels.map((level, idx) => {
+        {course.levels.map((level) => {
           const selected = selectedLevels.includes(level);
-          const batch = schedules?.[idx] ?? null;
+          const batch = schedules?.[level] ?? null;
           const Icon = levelIcons[level] ?? GraduationCap;
           const levelPrice = levelPriceFor(course, level);
           return (
@@ -161,19 +149,15 @@ export function CourseOptions({
             <h3 className="font-display text-xl font-bold text-white">Choose your subjects</h3>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {activeSubLevels.map((subLevel, idx) => {
-              const selected = selectedSubLevels.includes(subLevel);
-              const batch = schedules?.[idx % batchSchedules.length] ?? null;
-              // Priced from the selected level this subject belongs to, matching the cart.
-              const parentLevel = selectedLevels.find((lvl) => course.subLevels?.[lvl]?.includes(subLevel)) ?? course.levels[0];
-              const parentPrice = levelPriceFor(course, parentLevel);
-              const subPrice = Math.round(parentPrice.price * SUBJECT_PRICE_RATIO);
-              const subOriginal = Math.round(parentPrice.originalPrice * SUBJECT_PRICE_RATIO);
+            {activeSubLevels.map(({ level, sub, key }) => {
+              const selected = selectedSubLevels.includes(key);
+              const batch = schedules?.[level] ?? null;
+              const { price: subPrice, originalPrice: subOriginal } = subLevelPriceFor(course, level, sub);
               return (
                 <button
-                  key={subLevel}
+                  key={key}
                   type="button"
-                  onClick={() => onToggleSubLevel(subLevel)}
+                  onClick={() => onToggleSubLevel(key)}
                   className={`relative rounded-2xl border p-5 text-left transition-all duration-300 ${
                     selected
                       ? 'border-transparent bg-gradient-to-br from-[#6b2f78] to-[#a855c4] text-white shadow-premium-lg'
@@ -187,7 +171,7 @@ export function CourseOptions({
                   />
 
                   <div className="flex items-center justify-between gap-3 pl-2">
-                    <span className="text-base font-bold">{subLevel}</span>
+                    <span className="text-base font-bold">{sub}</span>
                     {selected && (
                       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/25">
                         <Check className="h-3.5 w-3.5 text-white" />
@@ -196,7 +180,7 @@ export function CourseOptions({
                   </div>
 
                   <span className={`mt-2 block pl-2 text-sm ${selected ? 'text-white/80' : 'text-muted-foreground'}`}>
-                    {course.name} — {subLevel}
+                    {showLevelOnSubCards ? `${course.name} — ${level}` : `${course.name} — ${sub}`}
                   </span>
 
                   {batch && (
@@ -238,9 +222,9 @@ export function CourseOptions({
         </div>
       )}
 
-      {schedules?.[0] && (
+      {anyBatch && (
         <p className="mt-4 text-[0.78rem] text-white/50">
-          Times shown in your local timezone ({schedules[0].tz}). Contact us on WhatsApp for other slots.
+          Times shown in your local timezone ({anyBatch.tz}). Contact us on WhatsApp for other slots.
         </p>
       )}
     </div>

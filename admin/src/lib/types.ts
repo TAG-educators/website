@@ -13,6 +13,17 @@ export interface LevelPrice {
   originalPrice: number;
 }
 
+export interface SubLevel extends LevelPrice {
+  name: string;
+}
+
+// Batch timing for one level; time is Pakistan time "HH:MM" (24h).
+export interface LevelSchedule {
+  days: string;
+  time: string;
+  durationMins: number;
+}
+
 export interface Course {
   id: string;
   title: string;
@@ -38,6 +49,8 @@ export interface Course {
   batchSize: number;
   sortOrder: number;
   levelPrices: Record<string, LevelPrice>;
+  subLevels: Record<string, SubLevel[]>;
+  levelSchedules: Record<string, LevelSchedule>;
   updatedAt: string;
 }
 

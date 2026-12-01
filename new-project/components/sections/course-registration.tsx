@@ -9,28 +9,9 @@ import { useCart } from '@/components/providers/cart-provider';
 import { advanceVoyageStage } from '@/components/sections/voyage-tracker';
 import type { Course } from '@/lib/courses';
 import { siteConfig } from '@/lib/site-config';
+import { SUBJECT_SEPARATOR } from '@/lib/pricing';
+import { batchForLevel, convertToLocal } from '@/lib/schedule';
 
-type BatchSchedule = {
-  days: string;
-  timeUTC: string;
-  durationMins: number;
-};
-
-const batchSchedules: BatchSchedule[] = [
-  { days: 'Mon & Wed', timeUTC: '14:00', durationMins: 90 },
-  { days: 'Tue & Thu', timeUTC: '16:00', durationMins: 90 },
-  { days: 'Sat', timeUTC: '09:00', durationMins: 120 },
-];
-
-function convertToLocal(timeUTC: string): { time: string; tz: string } {
-  const [hours, minutes] = timeUTC.split(':').map(Number);
-  const now = new Date();
-  const utcDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hours, minutes));
-  const localTime = utcDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
-  const tzShort = tz.split('/').pop()?.replace('_', ' ') || 'Local';
-  return { time: localTime, tz: tzShort };
-}
 
 export function CourseRegistration({ course }: { course: Course }) {
   const [selectedLevels, setSelectedLevels] = useState<string[]>([]);
@@ -56,9 +37,18 @@ export function CourseRegistration({ course }: { course: Course }) {
       .catch(() => {});
   }, []);
 
-  const hasSubLevels = selectedLevels.some((lvl) => course.subLevels?.[lvl]);
+  // Sub-level picks are stored as "Level — Sub-level", the same label the cart uses.
+  const subPicksFor = (level: string) =>
+    selectedSubLevels.filter((key) => key.startsWith(`${level}${SUBJECT_SEPARATOR}`));
+  // Every chosen level that has sub-levels needs at least one of them picked.
+  const missingSubPick = selectedLevels.some(
+    (lvl) => (course.subLevels?.[lvl]?.length ?? 0) > 0 && subPicksFor(lvl).length === 0
+  );
 
   const toggleLevel = (level: string) => {
+    if (selectedLevels.includes(level)) {
+      setSelectedSubLevels((prev) => prev.filter((key) => !key.startsWith(`${level}${SUBJECT_SEPARATOR}`)));
+    }
     setSelectedLevels((prev) =>
       prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level]
     );
@@ -71,19 +61,16 @@ export function CourseRegistration({ course }: { course: Course }) {
   };
 
   const handleAdd = (fromRef: React.RefObject<HTMLElement | null>) => {
-    if (selectedLevels.length === 0) return;
-    if (hasSubLevels && selectedSubLevels.length === 0) return;
+    if (selectedLevels.length === 0 || missingSubPick) return;
 
     let addedCount = 0;
     selectedLevels.forEach((level) => {
       const subs = course.subLevels?.[level] ?? [];
       if (subs.length > 0) {
-        selectedSubLevels.forEach((sub) => {
-          const effectiveSelection = `${level} — ${sub}`;
+        subPicksFor(level).forEach((effectiveSelection) => {
           const key = `${course.slug}-${effectiveSelection}`;
           if (!hasItem(key)) {
-            const idx = course.levels.indexOf(level);
-            const batch = idx >= 0 ? batchSchedules[idx] : null;
+            const batch = batchForLevel(course, level);
             const local = batch ? convertToLocal(batch.timeUTC) : null;
             addItem({
               slug: course.slug,
@@ -100,8 +87,7 @@ export function CourseRegistration({ course }: { course: Course }) {
       } else {
         const key = `${course.slug}-${level}`;
         if (!hasItem(key)) {
-          const idx = course.levels.indexOf(level);
-          const batch = idx >= 0 ? batchSchedules[idx] : null;
+          const batch = batchForLevel(course, level);
           const local = batch ? convertToLocal(batch.timeUTC) : null;
           addItem({
             slug: course.slug,
@@ -134,7 +120,7 @@ export function CourseRegistration({ course }: { course: Course }) {
     advanceVoyageStage(3);
   };
 
-  const canAdd = selectedLevels.length > 0 && (!hasSubLevels || selectedSubLevels.length > 0);
+  const canAdd = selectedLevels.length > 0 && !missingSubPick;
   const allAdded = selectedLevels.length === 0;
 
   return (
@@ -178,7 +164,7 @@ export function CourseRegistration({ course }: { course: Course }) {
                     </span>
                   ))}
                 </div>
-                {hasSubLevels && selectedSubLevels.length === 0 && (
+                {missingSubPick && (
                   <p className="mt-2 text-[0.78rem] text-[#b472cc]">Now choose a subject above.</p>
                 )}
               </div>
@@ -262,7 +248,7 @@ export function CourseRegistration({ course }: { course: Course }) {
                     </span>
                   ))}
                 </div>
-                {hasSubLevels && selectedSubLevels.length === 0 && (
+                {missingSubPick && (
                   <p className="mt-2 text-[0.78rem] text-[#b472cc]">Now choose a subject above.</p>
                 )}
               </div>

@@ -1,22 +1,34 @@
 import type { Course } from '@/lib/courses';
 
-// A subject picked within a level (cart label "A2 Level — Physics") is priced
-// at this share of that level's price.
+// A sub-level without its own price (cart label "A2 Level — Math P3") is
+// charged at this share of its level's price.
 export const SUBJECT_PRICE_RATIO = 0.4;
 
-const SUBJECT_SEPARATOR = ' — ';
+export const SUBJECT_SEPARATOR = ' — ';
 
-type Priced = Pick<Course, 'price' | 'originalPrice' | 'levelPrices'>;
+type Price = { price: number; originalPrice: number };
+type Priced = Pick<Course, 'price' | 'originalPrice' | 'levelPrices' | 'subLevelPrices'>;
 
 // A level without its own price falls back to the course's default price.
-export function levelPriceFor(course: Priced, level: string): { price: number; originalPrice: number } {
+export function levelPriceFor(course: Priced, level: string): Price {
   const own = course.levelPrices?.[level];
   if (own && own.price > 0) return { price: own.price, originalPrice: own.originalPrice };
   return { price: course.price, originalPrice: course.originalPrice };
 }
 
+export function subLevelPriceFor(course: Priced, level: string, subLevel: string): Price {
+  const own = course.subLevelPrices?.[level]?.[subLevel];
+  if (own && own.price > 0) return { price: own.price, originalPrice: own.originalPrice };
+  const lp = levelPriceFor(course, level);
+  return {
+    price: Math.round(lp.price * SUBJECT_PRICE_RATIO),
+    originalPrice: Math.round(lp.originalPrice * SUBJECT_PRICE_RATIO),
+  };
+}
+
 export function selectionPricePKR(course: Priced, selectedLevel: string): number {
-  const [level] = selectedLevel.split(SUBJECT_SEPARATOR);
-  const { price } = levelPriceFor(course, level);
-  return selectedLevel.includes(SUBJECT_SEPARATOR) ? Math.round(price * SUBJECT_PRICE_RATIO) : price;
+  const [level, ...rest] = selectedLevel.split(SUBJECT_SEPARATOR);
+  return rest.length > 0
+    ? subLevelPriceFor(course, level, rest.join(SUBJECT_SEPARATOR)).price
+    : levelPriceFor(course, level).price;
 }

@@ -31,13 +31,33 @@ export async function getCourses(): Promise<Course[]> {
     return data.map((row: any) => {
       const local = localCourses.find((c) => c.slug === row.slug);
 
+      // Admin-managed sub-levels win; older rows fall back to the hard-coded list.
+      const subLevels: Record<string, string[]> = {};
+      const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number }>> = {};
+      for (const [level, list] of Object.entries((row.sub_levels ?? {}) as Record<string, any[]>)) {
+        if (!Array.isArray(list)) continue;
+        const named = list.filter((s) => typeof s?.name === 'string' && s.name.trim() !== '');
+        if (named.length === 0) continue;
+        subLevels[level] = named.map((s) => s.name.trim());
+        subLevelPrices[level] = Object.fromEntries(
+          named.map((s) => [s.name.trim(), { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }])
+        );
+      }
+      const hasDbSubLevels = Object.keys(subLevels).length > 0;
+
       return {
         slug: row.slug,
         name: row.title || row.slug,
         shortDescription: row.short_description || '',
         longDescription: row.long_description || '',
         levels: row.levels?.length ? row.levels : ['O Level/IGCSE', 'AS Level', 'A2 Level'],
-        subLevels: local?.subLevels,
+        subLevels: hasDbSubLevels ? subLevels : local?.subLevels,
+        subLevelPrices: hasDbSubLevels ? subLevelPrices : undefined,
+        levelSchedules: Object.fromEntries(
+          Object.entries((row.level_schedules ?? {}) as Record<string, any>)
+            .filter(([, s]) => typeof s?.time === 'string' && s.time !== '')
+            .map(([level, s]) => [level, { days: String(s.days ?? ''), time: s.time, durationMins: Number(s.durationMins) || 0 }])
+        ),
         icon: row.icon || 'BookOpen',
         imageQuery: row.image_query || '',
         category: row.category || 'Sciences',

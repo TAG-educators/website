@@ -5,7 +5,7 @@
 // ============================================================
 
 import { supabase } from "./supabase";
-import type { Course, Level, LevelPrice, Status } from "./types";
+import type { Course, Level, LevelPrice, LevelSchedule, Status, SubLevel } from "./types";
 
 // ---------- DB row shape (snake_case from Supabase) ----------
 interface CourseRow {
@@ -33,7 +33,28 @@ interface CourseRow {
   batch_size: number;
   sort_order?: number;
   level_prices?: Record<string, Partial<LevelPrice>> | null;
+  sub_levels?: Record<string, Partial<SubLevel>[]> | null;
+  level_schedules?: Record<string, Partial<LevelSchedule>> | null;
   updated_at: string;
+}
+
+function parseLevelSchedules(raw: CourseRow["level_schedules"]): Record<string, LevelSchedule> {
+  const out: Record<string, LevelSchedule> = {};
+  for (const [level, s] of Object.entries(raw ?? {})) {
+    out[level] = { days: String(s?.days ?? ""), time: String(s?.time ?? ""), durationMins: Number(s?.durationMins) || 0 };
+  }
+  return out;
+}
+
+function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]> {
+  const out: Record<string, SubLevel[]> = {};
+  for (const [level, list] of Object.entries(raw ?? {})) {
+    if (!Array.isArray(list)) continue;
+    out[level] = list
+      .filter((s) => typeof s?.name === "string" && s.name.trim() !== "")
+      .map((s) => ({ name: s.name!.trim(), price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }));
+  }
+  return out;
 }
 
 // ---------- Mappers ----------
@@ -71,6 +92,8 @@ function rowToCourse(row: CourseRow): Course {
     batchSize: row.batch_size,
     sortOrder: row.sort_order ?? 0,
     levelPrices: parseLevelPrices(row.level_prices),
+    subLevels: parseSubLevels(row.sub_levels),
+    levelSchedules: parseLevelSchedules(row.level_schedules),
     updatedAt: row.updated_at,
   };
 }
@@ -100,6 +123,8 @@ function courseToRow(c: Partial<Course>): Partial<CourseRow> {
   if (c.batchSize !== undefined) row.batch_size = c.batchSize;
   if (c.sortOrder !== undefined) row.sort_order = c.sortOrder;
   if (c.levelPrices !== undefined) row.level_prices = c.levelPrices;
+  if (c.subLevels !== undefined) row.sub_levels = c.subLevels;
+  if (c.levelSchedules !== undefined) row.level_schedules = c.levelSchedules;
   return row;
 }
 
@@ -154,7 +179,11 @@ export async function fetchCourseBySlug(
 }
 
 export async function createCourse(
-  c: Omit<Course, "id" | "updatedAt" | "sortOrder" | "levelPrices"> & { levelPrices?: Course["levelPrices"] },
+  c: Omit<Course, "id" | "updatedAt" | "sortOrder" | "levelPrices" | "subLevels" | "levelSchedules"> & {
+    levelPrices?: Course["levelPrices"];
+    subLevels?: Course["subLevels"];
+    levelSchedules?: Course["levelSchedules"];
+  },
 ): Promise<{ data: Course | null; error: string | null }> {
   const row = courseToRow(c);
   // New courses go to the end of the list.

@@ -14,6 +14,10 @@ export type Course = {
   originalPrice: number;
   price: number;
   levelPrices?: Record<string, { price: number; originalPrice: number }>;
+  // level -> sub-level name -> price (0 = 40% of the level's price)
+  subLevelPrices?: Record<string, Record<string, { price: number; originalPrice: number }>>;
+  // level -> batch timing; time is Pakistan time "HH:MM"
+  levelSchedules?: Record<string, { days: string; time: string; durationMins: number }>;
 };
 
 export const courses: Course[] = [

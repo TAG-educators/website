@@ -3,10 +3,10 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save, Trash2, Star, X } from "lucide-react";
+import { ArrowLeft, Save, Trash2, Star, X, Plus } from "lucide-react";
 import { fetchCourseById, createCourse, updateCourse, deleteCourse } from "@/lib/courses";
 import { fetchTeachers } from "@/lib/teachers";
-import type { Course, Level, Status, Teacher } from "@/lib/types";
+import type { Course, Level, LevelSchedule, Status, SubLevel, Teacher } from "@/lib/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +42,8 @@ function blankCourse(): Course {
     batchSize: 12,
     sortOrder: 0,
     levelPrices: {},
+    subLevels: {},
+    levelSchedules: {},
     updatedAt: new Date().toISOString(),
   };
 }
@@ -56,9 +58,13 @@ function withLevelPriceDefaults(c: Course): Course {
 }
 
 function saveErrorMessage(error: string): string {
-  return error.includes("level_prices")
-    ? "Couldn't save per-level prices. Run admin/supabase/add-course-level-prices.sql in Supabase first, then save again."
-    : error;
+  if (error.includes("level_prices"))
+    return "Couldn't save per-level prices. Run admin/supabase/add-course-level-prices.sql in Supabase first, then save again.";
+  if (error.includes("level_schedules"))
+    return "Couldn't save batch timings. Run admin/supabase/add-course-level-schedules.sql in Supabase first, then save again.";
+  if (error.includes("sub_levels"))
+    return "Couldn't save sub-levels. Run admin/supabase/add-course-sub-levels.sql in Supabase first, then save again.";
+  return error;
 }
 
 export default function CourseEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -111,6 +117,25 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     }));
   }
 
+  function updateSchedule(level: string, patch: Partial<LevelSchedule>) {
+    setCourse((c) => ({
+      ...c,
+      levelSchedules: {
+        ...c.levelSchedules,
+        [level]: { ...(c.levelSchedules[level] ?? { days: "", time: "", durationMins: 0 }), ...patch },
+      },
+    }));
+  }
+
+  function setSubLevels(level: string, list: SubLevel[]) {
+    setCourse((c) => ({ ...c, subLevels: { ...c.subLevels, [level]: list } }));
+  }
+
+  function updateSubLevel(level: string, index: number, patch: Partial<SubLevel>) {
+    const list = course.subLevels[level] ?? [];
+    setSubLevels(level, list.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  }
+
   function toggleTeacher(teacherId: string) {
     setCourse((c) => ({
       ...c,
@@ -128,6 +153,19 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     // Only keep prices for levels the course still has.
     const levelPrices = Object.fromEntries(
       course.levels.map((l) => [l, course.levelPrices[l] ?? { price: 0, originalPrice: 0 }]),
+    );
+    // Drop unnamed sub-levels and levels the course no longer has.
+    const subLevels = Object.fromEntries(
+      course.levels
+        .map((l) => [l, (course.subLevels[l] ?? []).map((s) => ({ ...s, name: s.name.trim() })).filter((s) => s.name)] as const)
+        .filter(([, list]) => list.length > 0),
+    );
+    // Keep timing only for current levels that have a time set.
+    const levelSchedules = Object.fromEntries(
+      course.levels
+        .map((l) => [l, course.levelSchedules[l]] as const)
+        .filter(([, s]) => s && s.time)
+        .map(([l, s]) => [l, { days: s!.days.trim(), time: s!.time, durationMins: s!.durationMins }]),
     );
     // The single price fields mirror the first priced level, for lists and older pages.
     const defaultPrice = course.levels.map((l) => levelPrices[l]).find((p) => p.price > 0);
@@ -150,6 +188,8 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
       price: defaultPrice?.price ?? 0,
       originalPrice: defaultPrice?.originalPrice ?? 0,
       levelPrices,
+      subLevels,
+      levelSchedules,
       currency: course.currency,
       status: course.status,
       featured: course.featured,
@@ -334,7 +374,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
         </Card>
 
         <Card>
-          <CardHeader title="Pricing by Level" />
+          <CardHeader title="Pricing & Timing by Level" />
           <div className="p-4">
             {course.levels.length === 0 ? (
               <p className="text-[13px] text-ink-faint">Add a level above to set its price.</p>
@@ -342,8 +382,10 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
               <div className="grid gap-3">
                 {course.levels.map((lvl) => {
                   const lp = course.levelPrices[lvl];
+                  const subs = course.subLevels[lvl] ?? [];
                   return (
-                    <div key={lvl} className="grid sm:grid-cols-[140px_1fr_1fr] gap-3 items-end">
+                    <div key={lvl} className="rounded-[8px] border border-border p-3 grid gap-3">
+                    <div className="grid sm:grid-cols-[140px_1fr_1fr] gap-3 items-end">
                       <div className="text-[13px] font-medium text-ink sm:pb-2">{lvl}</div>
                       <Field label="Original Price (PKR)" hint="Strike-through value.">
                         <Input
@@ -364,12 +406,101 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                         />
                       </Field>
                     </div>
+
+                    {/* Batch timing shown on the level card */}
+                    <div className="grid grid-cols-2 sm:grid-cols-[140px_1fr_1fr_1fr] gap-3 items-end">
+                      <div className="hidden sm:block text-[12px] text-ink-faint sm:pb-2">Batch timing</div>
+                      <Field label="Days">
+                        <Input
+                          value={course.levelSchedules[lvl]?.days ?? ""}
+                          onChange={(e) => updateSchedule(lvl, { days: e.target.value })}
+                          placeholder="Mon & Wed"
+                        />
+                      </Field>
+                      <Field label="Time (Pakistan time)">
+                        <Input
+                          type="time"
+                          value={course.levelSchedules[lvl]?.time ?? ""}
+                          onChange={(e) => updateSchedule(lvl, { time: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Duration (mins)">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={course.levelSchedules[lvl]?.durationMins || ""}
+                          onChange={(e) => updateSchedule(lvl, { durationMins: e.target.value === "" ? 0 : Number(e.target.value) })}
+                          placeholder="90"
+                        />
+                      </Field>
+                    </div>
+
+                    {/* Sub-levels (optional): students pick these after choosing the level */}
+                    <div className="sm:pl-[152px] grid gap-2">
+                      {subs.length > 0 && (
+                        <div className="hidden sm:grid grid-cols-[1fr_1fr_1fr_28px] gap-2 text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                          <span>Sub-level</span>
+                          <span>Original (PKR)</span>
+                          <span>Discounted (PKR)</span>
+                          <span />
+                        </div>
+                      )}
+                      {subs.map((s, i) => (
+                        <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
+                          <Input
+                            className="col-span-2 sm:col-span-1"
+                            value={s.name}
+                            onChange={(e) => updateSubLevel(lvl, i, { name: e.target.value })}
+                            placeholder="Math P1"
+                            aria-label={`${lvl} sub-level name`}
+                          />
+                          <Input
+                            type="number"
+                            min="0"
+                            value={s.originalPrice === 0 ? "" : s.originalPrice}
+                            onChange={(e) => updateSubLevel(lvl, i, { originalPrice: e.target.value === "" ? 0 : Number(e.target.value) })}
+                            placeholder="Original"
+                            aria-label={`${s.name || "Sub-level"} original price`}
+                          />
+                          <div className="flex items-center gap-2 sm:contents">
+                            <Input
+                              type="number"
+                              min="0"
+                              value={s.price === 0 ? "" : s.price}
+                              onChange={(e) => updateSubLevel(lvl, i, { price: e.target.value === "" ? 0 : Number(e.target.value) })}
+                              placeholder="Discounted"
+                              aria-label={`${s.name || "Sub-level"} discounted price`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setSubLevels(lvl, subs.filter((_, j) => j !== i))}
+                              aria-label={`Remove ${s.name || "sub-level"}`}
+                              className="p-1 text-ink-faint hover:text-danger"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setSubLevels(lvl, [...subs, { name: "", price: 0, originalPrice: 0 }])}
+                        className="justify-self-start inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:text-accent-hover"
+                      >
+                        <Plus size={13} /> Add sub-level to {lvl}
+                      </button>
+                    </div>
+                    </div>
                   );
                 })}
               </div>
             )}
             <p className="mt-3 text-[12px] text-ink-faint">
               Each level is priced on its own. A level left empty uses the first level&apos;s price on the website.
+              Sub-levels are optional: when a level has them, students must pick at least one. A sub-level without a
+              price is charged at 40% of its level&apos;s price. Batch time is entered in Pakistan time and shown to
+              each visitor in their own timezone; a level without a time keeps the default timing. Sub-levels use
+              their level&apos;s timing.
             </p>
           </div>
         </Card>
