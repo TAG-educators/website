@@ -7,6 +7,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Field } from "@/components/ui/Input";
 import { fetchSettings, updateSettings, type SiteSettings } from "@/lib/settings";
+import { PushNotificationsCard } from "@/components/admin/PushNotificationsCard";
 
 function blankSettings(): SiteSettings {
   return {
@@ -89,6 +90,8 @@ export default function SettingsPage() {
       )}
 
       <div className="space-y-4 max-w-3xl">
+        <PushNotificationsCard />
+
         {/* Organization */}
         <Card>
           <CardHeader title="Organization" />
