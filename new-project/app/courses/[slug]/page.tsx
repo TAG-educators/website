@@ -7,7 +7,7 @@ import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { CourseRegistration } from '@/components/sections/course-registration';
 import { getCourses, getCourseBySlug } from '@/lib/supabase-data';
 import { getFaculty } from '@/lib/supabase-data';
-import { courses as localCourses } from '@/lib/courses';
+import { courses as localCourses, courseHeading } from '@/lib/courses';
 
 export async function generateStaticParams() {
   const courses = await getCourses();
@@ -47,7 +47,7 @@ export default async function CourseDetailPage({ params }: { params: { slug: str
             <Link href="/courses" className="inline-flex items-center gap-1.5 text-sm font-medium text-white/60 transition-colors hover:text-white">
               <span aria-hidden="true">←</span> All Courses
             </Link>
-            <p className="mt-6 text-[0.78rem] font-semibold uppercase tracking-[0.16em]" style={{ color: '#b472cc' }}>Course Detail</p>
+            <p className="mt-6 text-[0.78rem] font-semibold uppercase tracking-[0.16em]" style={{ color: '#b472cc' }}>{courseHeading(course, 'eyebrow', 'Course Detail')}</p>
             <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl text-balance">{course.name}</h1>
             <p className="mt-5 text-lg leading-relaxed text-white/70 text-pretty">{course.shortDescription}</p>
             <div className="mt-5 flex flex-wrap gap-2.5">

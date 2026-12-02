@@ -1,3 +1,5 @@
+export type ClassSession = { day: string; time: string; durationMins: number };
+
 export type Course = {
   slug: string;
   name: string;
@@ -16,11 +18,23 @@ export type Course = {
   levelPrices?: Record<string, { price: number; originalPrice: number }>;
   // level -> sub-level name -> price (0 = 40% of the level's price)
   subLevelPrices?: Record<string, Record<string, { price: number; originalPrice: number }>>;
-  // level -> batch timing; time is Pakistan time "HH:MM"
-  levelSchedules?: Record<string, { days: string; time: string; durationMins: number }>;
-  // level -> sub-level name -> own batch timing (only when the admin set a time)
-  subLevelSchedules?: Record<string, Record<string, { days: string; time: string; durationMins: number }>>;
+  // level -> class days, each with its own Pakistan time "HH:MM" and duration
+  levelSchedules?: Record<string, ClassSession[]>;
+  // level -> sub-level name -> its own class days (only when the admin set some)
+  subLevelSchedules?: Record<string, Record<string, ClassSession[]>>;
+  sectionHeadings?: {
+    eyebrow?: string;
+    chooseLevel?: string;
+    chooseSubLevel?: string;
+    whatYouLearn?: string;
+    courseStructure?: string;
+  };
 };
+
+// Admin-set heading, or the default when blank.
+export function courseHeading(course: Pick<Course, 'sectionHeadings'>, key: keyof NonNullable<Course['sectionHeadings']>, fallback: string): string {
+  return course.sectionHeadings?.[key]?.trim() || fallback;
+}
 
 export const courses: Course[] = [
   {

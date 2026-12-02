@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { Clock, Calendar, Check, GraduationCap, BookOpen, Award } from 'lucide-react';
-import type { Course } from '@/lib/courses';
+import { courseHeading, type Course } from '@/lib/courses';
 import { useCurrency } from '@/components/providers/currency-provider';
 import { SUBJECT_SEPARATOR, levelPriceFor, subLevelPriceFor } from '@/lib/pricing';
-import { batchForLevel, batchForSubLevel, convertToLocal, type BatchSchedule } from '@/lib/schedule';
-
-type LocalBatch = { days: string; time: string; tz: string; duration: number };
+import type { ClassSession } from '@/lib/courses';
+import { groupSessions, localTimezoneLabel, sessionsForLevel, sessionsForSubLevel, toLocalSessions } from '@/lib/schedule';
 
 const levelIcons: Record<string, typeof GraduationCap> = {
   'O Level/IGCSE': GraduationCap,
@@ -29,28 +28,24 @@ export function CourseOptions({
   selectedSubLevels: string[];
   onToggleSubLevel: (subLevel: string) => void;
 }) {
-  // Keyed by level; computed after mount because it depends on the visitor's timezone.
-  const [schedules, setSchedules] = useState<Record<string, LocalBatch> | null>(null);
+  // Class days in the visitor's timezone, keyed by level and by "Level — Sub-level".
+  // Computed after mount because it depends on the visitor's timezone.
+  const [schedules, setSchedules] = useState<Record<string, ClassSession[]> | null>(null);
+  const [timezone, setTimezone] = useState<string | null>(null);
   const { format, convert, currency } = useCurrency();
 
-  // Keyed by level, and by "Level — Sub-level" for sub-levels.
   useEffect(() => {
-    const out: Record<string, LocalBatch> = {};
-    const toLocal = (b: BatchSchedule): LocalBatch => {
-      const { time, tz } = convertToLocal(b.timeUTC);
-      return { days: b.days, time, tz, duration: b.durationMins };
-    };
+    const out: Record<string, ClassSession[]> = {};
     for (const level of course.levels) {
-      const b = batchForLevel(course, level);
-      if (b) out[level] = toLocal(b);
+      out[level] = toLocalSessions(sessionsForLevel(course, level));
       for (const sub of course.subLevels?.[level] ?? []) {
-        const sb = batchForSubLevel(course, level, sub);
-        if (sb) out[`${level}${SUBJECT_SEPARATOR}${sub}`] = toLocal(sb);
+        out[`${level}${SUBJECT_SEPARATOR}${sub}`] = toLocalSessions(sessionsForSubLevel(course, level, sub));
       }
     }
     setSchedules(out);
+    setTimezone(localTimezoneLabel());
   }, [course]);
-  const anyBatch = schedules ? Object.values(schedules)[0] : undefined;
+  const hasAnyTiming = !!schedules && Object.values(schedules).some((s) => s.length > 0);
 
   // One card per (level, sub-level); the key matches the cart label "Level — Sub-level".
   const activeSubLevels = selectedLevels.flatMap((level) =>
@@ -64,12 +59,11 @@ export function CourseOptions({
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#b472cc] text-xs font-bold text-white">
           1
         </span>
-        <h2 className="font-display text-2xl font-bold text-white">Choose your level</h2>
+        <h2 className="font-display text-2xl font-bold text-white">{courseHeading(course, 'chooseLevel', 'Choose your level')}</h2>
       </div>
         <div className={`grid gap-4 sm:grid-cols-2 ${course.levels.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
         {course.levels.map((level) => {
           const selected = selectedLevels.includes(level);
-          const batch = schedules?.[level] ?? null;
           const Icon = levelIcons[level] ?? GraduationCap;
           const levelPrice = levelPriceFor(course, level);
           return (
@@ -109,24 +103,7 @@ export function CourseOptions({
                 Live {course.name} classes and exam preparation.
               </span>
 
-              {batch && (
-                <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
-                  <div className="flex items-center gap-2">
-                    <Clock className={`h-3.5 w-3.5 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
-                    <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>Batch Timing</span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className={`h-3.5 w-3.5 ${selected ? 'text-white/60' : 'text-muted-foreground'}`} />
-                      <span className={`text-[0.82rem] font-medium ${selected ? '' : 'text-foreground'}`}>{batch.days}</span>
-                    </div>
-                    <div className="text-right">
-                      <div className={`text-[0.82rem] font-semibold ${selected ? '' : 'text-[#b472cc]'}`}>{batch.time}</div>
-                      <div className={`text-[0.68rem] ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>{batch.duration} mins</div>
-                    </div>
-                  </div>
-                </div>
-              )}
+              <BatchTiming sessions={schedules?.[level]} selected={selected} />
 
               {/* Price */}
               <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
@@ -153,12 +130,11 @@ export function CourseOptions({
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#b472cc] text-xs font-bold text-white">
               1b
             </span>
-            <h3 className="font-display text-xl font-bold text-white">Choose your subjects</h3>
+            <h3 className="font-display text-xl font-bold text-white">{courseHeading(course, 'chooseSubLevel', 'Choose your subjects')}</h3>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {activeSubLevels.map(({ level, sub, key }) => {
               const selected = selectedSubLevels.includes(key);
-              const batch = schedules?.[key] ?? null;
               const { price: subPrice, originalPrice: subOriginal } = subLevelPriceFor(course, level, sub);
               return (
                 <button
@@ -190,24 +166,7 @@ export function CourseOptions({
                     {showLevelOnSubCards ? `${course.name} — ${level}` : `${course.name} — ${sub}`}
                   </span>
 
-                  {batch && (
-                    <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
-                      <div className="flex items-center gap-2">
-                        <Clock className={`h-3.5 w-3.5 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
-                        <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>Batch Timing</span>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className={`h-3.5 w-3.5 ${selected ? 'text-white/60' : 'text-muted-foreground'}`} />
-                          <span className={`text-[0.82rem] font-medium ${selected ? '' : 'text-foreground'}`}>{batch.days}</span>
-                        </div>
-                        <div className="text-right">
-                          <div className={`text-[0.82rem] font-semibold ${selected ? '' : 'text-[#b472cc]'}`}>{batch.time}</div>
-                          <div className={`text-[0.68rem] ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>{batch.duration} mins</div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  <BatchTiming sessions={schedules?.[key]} selected={selected} />
 
                   {/* Price */}
                   <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
@@ -229,11 +188,43 @@ export function CourseOptions({
         </div>
       )}
 
-      {anyBatch && (
+      {hasAnyTiming && timezone && (
         <p className="mt-4 text-[0.78rem] text-white/50">
-          Times shown in your local timezone ({anyBatch.tz}). Contact us on WhatsApp for other slots.
+          Times shown in your local timezone ({timezone}). Contact us on WhatsApp for other slots.
         </p>
       )}
+    </div>
+  );
+}
+
+// One line per time slot: "Mon, Wed   7:00 PM · 90 mins".
+function BatchTiming({ sessions, selected }: { sessions: ClassSession[] | undefined; selected: boolean }) {
+  if (!sessions || sessions.length === 0) return null;
+  const groups = groupSessions(sessions);
+  return (
+    <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
+      <div className="flex items-center gap-2">
+        <Clock className={`h-3.5 w-3.5 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
+        <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>
+          Batch Timing
+        </span>
+      </div>
+      <ul className="mt-2 space-y-1">
+        {groups.map((s, i) => (
+          <li key={i} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5">
+              <Calendar className={`h-3.5 w-3.5 shrink-0 ${selected ? 'text-white/60' : 'text-muted-foreground'}`} />
+              <span className={`text-[0.82rem] font-medium ${selected ? '' : 'text-foreground'}`}>{s.days.join(', ')}</span>
+            </span>
+            <span className="text-right text-[0.82rem]">
+              <span className={`font-semibold ${selected ? '' : 'text-[#b472cc]'}`}>{s.time}</span>
+              {s.durationMins > 0 && (
+                <span className={`text-[0.68rem] ${selected ? 'opacity-60' : 'text-muted-foreground'}`}> · {s.durationMins} mins</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

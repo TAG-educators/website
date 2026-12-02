@@ -7,10 +7,10 @@ import Link from 'next/link';
 import { CourseOptions } from '@/components/sections/course-options';
 import { useCart } from '@/components/providers/cart-provider';
 import { advanceVoyageStage } from '@/components/sections/voyage-tracker';
-import type { Course } from '@/lib/courses';
+import { courseHeading, type Course } from '@/lib/courses';
 import { siteConfig } from '@/lib/site-config';
 import { SUBJECT_SEPARATOR } from '@/lib/pricing';
-import { batchForLevel, batchForSubLevel, convertToLocal } from '@/lib/schedule';
+import { sessionsForLevel, sessionsForSubLevel, sessionsSummary, toLocalSessions } from '@/lib/schedule';
 
 
 export function CourseRegistration({ course }: { course: Course }) {
@@ -71,16 +71,13 @@ export function CourseRegistration({ course }: { course: Course }) {
           const key = `${course.slug}-${effectiveSelection}`;
           if (!hasItem(key)) {
             const sub = effectiveSelection.slice(`${level}${SUBJECT_SEPARATOR}`.length);
-            const batch = batchForSubLevel(course, level, sub);
-            const local = batch ? convertToLocal(batch.timeUTC) : null;
+            const timing = sessionsSummary(toLocalSessions(sessionsForSubLevel(course, level, sub)));
             addItem({
               slug: course.slug,
               name: course.name,
               levels: course.levels,
               selectedLevel: effectiveSelection,
-              batchDays: batch?.days,
-              batchTime: local?.time,
-              batchDuration: batch?.durationMins,
+              batchDays: timing || undefined,
             });
             addedCount++;
           }
@@ -88,16 +85,13 @@ export function CourseRegistration({ course }: { course: Course }) {
       } else {
         const key = `${course.slug}-${level}`;
         if (!hasItem(key)) {
-          const batch = batchForLevel(course, level);
-          const local = batch ? convertToLocal(batch.timeUTC) : null;
+          const timing = sessionsSummary(toLocalSessions(sessionsForLevel(course, level)));
           addItem({
             slug: course.slug,
             name: course.name,
             levels: course.levels,
             selectedLevel: level,
-            batchDays: batch?.days,
-            batchTime: local?.time,
-            batchDuration: batch?.durationMins,
+            batchDays: timing || undefined,
           });
           addedCount++;
         }
@@ -192,28 +186,32 @@ export function CourseRegistration({ course }: { course: Course }) {
           </div>
         </div>
 
-        <div className="mt-12">
-          <h2 className="font-display text-2xl font-bold text-white">What You&apos;ll Learn</h2>
-          <div className="mt-6 flex flex-col gap-4">
-            {course.topics.map((topic, i) => (
-              <div key={topic} className="rounded-2xl border border-border bg-white p-6 shadow-premium transition-[border-color,box-shadow] duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:border-[#b472cc]/20 hover:shadow-premium-lg">
-                <h3 className="text-[1.05rem] font-bold tracking-tight text-foreground">{i + 1}. {topic}</h3>
-                <p className="mt-2 text-[0.9rem] leading-relaxed text-muted-foreground">{course.whatYouWillLearn[i] || course.shortDescription}</p>
-              </div>
-            ))}
+        {course.topics.length > 0 && (
+          <div className="mt-12">
+            <h2 className="font-display text-2xl font-bold text-white">{courseHeading(course, 'whatYouLearn', "What You'll Learn")}</h2>
+            <div className="mt-6 flex flex-col gap-4">
+              {course.topics.map((topic, i) => (
+                <div key={topic} className="rounded-2xl border border-border bg-white p-6 shadow-premium transition-[border-color,box-shadow] duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:border-[#b472cc]/20 hover:shadow-premium-lg">
+                  <h3 className="text-[1.05rem] font-bold tracking-tight text-foreground">{i + 1}. {topic}</h3>
+                  <p className="mt-2 text-[0.9rem] leading-relaxed text-muted-foreground">{course.whatYouWillLearn[i] || course.shortDescription}</p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="mt-12">
-          <h2 className="font-display text-2xl font-bold text-white">Course Structure</h2>
-          <div className="mt-6 flex flex-col gap-4">
-            {course.benefits.map((benefit, i) => (
-              <div key={benefit} className="rounded-2xl border border-border bg-white p-6 shadow-premium transition-[border-color,box-shadow] duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:border-[#b472cc]/20 hover:shadow-premium-lg">
-                <h3 className="text-[1.05rem] font-bold tracking-tight text-foreground">{benefit}</h3>
-              </div>
-            ))}
+        {course.benefits.length > 0 && (
+          <div className="mt-12">
+            <h2 className="font-display text-2xl font-bold text-white">{courseHeading(course, 'courseStructure', 'Course Structure')}</h2>
+            <div className="mt-6 flex flex-col gap-4">
+              {course.benefits.map((benefit) => (
+                <div key={benefit} className="rounded-2xl border border-border bg-white p-6 shadow-premium transition-[border-color,box-shadow] duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:border-[#b472cc]/20 hover:shadow-premium-lg">
+                  <h3 className="text-[1.05rem] font-bold tracking-tight text-foreground">{benefit}</h3>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Right: sticky registration sidebar — desktop only */}

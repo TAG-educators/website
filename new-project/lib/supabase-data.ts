@@ -6,7 +6,8 @@
 // ============================================================
 
 import { supabase } from './supabase';
-import { courses as localCourses, type Course } from './courses';
+import { courses as localCourses, type ClassSession, type Course } from './courses';
+import { parseSessions } from './schedule';
 import { faculty as localFaculty, type FacultyMember } from './faculty';
 import { testimonials as localTestimonials, type Testimonial } from './testimonials';
 import { faqs as localFaqs, type FAQ } from './content';
@@ -34,7 +35,7 @@ export async function getCourses(): Promise<Course[]> {
       // Admin-managed sub-levels win; older rows fall back to the hard-coded list.
       const subLevels: Record<string, string[]> = {};
       const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number }>> = {};
-      const subLevelSchedules: Record<string, Record<string, { days: string; time: string; durationMins: number }>> = {};
+      const subLevelSchedules: Record<string, Record<string, ClassSession[]>> = {};
       for (const [level, list] of Object.entries((row.sub_levels ?? {}) as Record<string, any[]>)) {
         if (!Array.isArray(list)) continue;
         const named = list.filter((s) => typeof s?.name === 'string' && s.name.trim() !== '');
@@ -43,12 +44,10 @@ export async function getCourses(): Promise<Course[]> {
         subLevelPrices[level] = Object.fromEntries(
           named.map((s) => [s.name.trim(), { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }])
         );
-        const timed = named.filter((s) => typeof s.time === 'string' && s.time !== '');
-        if (timed.length > 0) {
-          subLevelSchedules[level] = Object.fromEntries(
-            timed.map((s) => [s.name.trim(), { days: String(s.days ?? ''), time: s.time, durationMins: Number(s.durationMins) || 0 }])
-          );
-        }
+        const timed = named
+          .map((s) => [s.name.trim(), parseSessions(s)] as const)
+          .filter(([, sessions]) => sessions.length > 0);
+        if (timed.length > 0) subLevelSchedules[level] = Object.fromEntries(timed);
       }
       const hasDbSubLevels = Object.keys(subLevels).length > 0;
 
@@ -61,10 +60,11 @@ export async function getCourses(): Promise<Course[]> {
         subLevels: hasDbSubLevels ? subLevels : local?.subLevels,
         subLevelPrices: hasDbSubLevels ? subLevelPrices : undefined,
         subLevelSchedules: hasDbSubLevels ? subLevelSchedules : undefined,
+        sectionHeadings: row.section_headings ?? {},
         levelSchedules: Object.fromEntries(
           Object.entries((row.level_schedules ?? {}) as Record<string, any>)
-            .filter(([, s]) => typeof s?.time === 'string' && s.time !== '')
-            .map(([level, s]) => [level, { days: String(s.days ?? ''), time: s.time, durationMins: Number(s.durationMins) || 0 }])
+            .map(([level, s]) => [level, parseSessions(s)] as const)
+            .filter(([, sessions]) => sessions.length > 0)
         ),
         icon: row.icon || 'BookOpen',
         imageQuery: row.image_query || '',

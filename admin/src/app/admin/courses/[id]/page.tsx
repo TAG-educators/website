@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Trash2, Star, X, Plus } from "lucide-react";
 import { fetchCourseById, createCourse, updateCourse, deleteCourse } from "@/lib/courses";
 import { fetchTeachers } from "@/lib/teachers";
-import type { Course, Level, LevelSchedule, Status, SubLevel, Teacher } from "@/lib/types";
+import type { Course, CourseSectionHeadings, Level, ScheduleSession, Status, SubLevel, Teacher } from "@/lib/types";
+import { SessionsEditor } from "@/components/admin/SessionsEditor";
+import { EditableHeadingField } from "@/components/ui/EditableHeadingField";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -44,9 +46,12 @@ function blankCourse(): Course {
     levelPrices: {},
     subLevels: {},
     levelSchedules: {},
+    sectionHeadings: {},
     updatedAt: new Date().toISOString(),
   };
 }
+
+const HIDDEN_WHEN_EMPTY = "Click the pencil to rename this heading on the website. Hidden on the website when left empty.";
 
 // Courses saved before per-level pricing only have one price; use it as each level's starting value.
 function withLevelPriceDefaults(c: Course): Course {
@@ -60,6 +65,8 @@ function withLevelPriceDefaults(c: Course): Course {
 function saveErrorMessage(error: string): string {
   if (error.includes("level_prices"))
     return "Couldn't save per-level prices. Run admin/supabase/add-course-level-prices.sql in Supabase first, then save again.";
+  if (error.includes("section_headings"))
+    return "Couldn't save the headings. Run admin/supabase/add-course-section-headings.sql in Supabase first, then save again.";
   if (error.includes("level_schedules"))
     return "Couldn't save batch timings. Run admin/supabase/add-course-level-schedules.sql in Supabase first, then save again.";
   if (error.includes("sub_levels"))
@@ -117,14 +124,12 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     }));
   }
 
-  function updateSchedule(level: string, patch: Partial<LevelSchedule>) {
-    setCourse((c) => ({
-      ...c,
-      levelSchedules: {
-        ...c.levelSchedules,
-        [level]: { ...(c.levelSchedules[level] ?? { days: "", time: "", durationMins: 0 }), ...patch },
-      },
-    }));
+  function setHeading(key: keyof CourseSectionHeadings, value: string) {
+    setCourse((c) => ({ ...c, sectionHeadings: { ...c.sectionHeadings, [key]: value } }));
+  }
+
+  function setLevelSessions(level: string, sessions: ScheduleSession[]) {
+    setCourse((c) => ({ ...c, levelSchedules: { ...c.levelSchedules, [level]: { sessions } } }));
   }
 
   function setSubLevels(level: string, list: SubLevel[]) {
@@ -154,18 +159,24 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     const levelPrices = Object.fromEntries(
       course.levels.map((l) => [l, course.levelPrices[l] ?? { price: 0, originalPrice: 0 }]),
     );
+    // A class day counts only once it has both a day and a time.
+    const completeSessions = (list: ScheduleSession[] | undefined) => (list ?? []).filter((s) => s.days.length > 0 && s.time);
     // Drop unnamed sub-levels and levels the course no longer has.
     const subLevels = Object.fromEntries(
       course.levels
-        .map((l) => [l, (course.subLevels[l] ?? []).map((s) => ({ ...s, name: s.name.trim() })).filter((s) => s.name)] as const)
+        .map((l) => [
+          l,
+          (course.subLevels[l] ?? [])
+            .map((s) => ({ ...s, name: s.name.trim(), sessions: completeSessions(s.sessions) }))
+            .filter((s) => s.name),
+        ] as const)
         .filter(([, list]) => list.length > 0),
     );
-    // Keep timing only for current levels that have a time set.
+    // Keep timing only for current levels that have at least one complete day.
     const levelSchedules = Object.fromEntries(
       course.levels
-        .map((l) => [l, course.levelSchedules[l]] as const)
-        .filter(([, s]) => s && s.time)
-        .map(([l, s]) => [l, { days: s!.days.trim(), time: s!.time, durationMins: s!.durationMins }]),
+        .map((l) => [l, { sessions: completeSessions(course.levelSchedules[l]?.sessions) }] as const)
+        .filter(([, s]) => s.sessions.length > 0),
     );
     // The single price fields mirror the first priced level, for lists and older pages.
     const defaultPrice = course.levels.map((l) => levelPrices[l]).find((p) => p.price > 0);
@@ -190,6 +201,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
       levelPrices,
       subLevels,
       levelSchedules,
+      sectionHeadings: course.sectionHeadings,
       currency: course.currency,
       status: course.status,
       featured: course.featured,
@@ -337,7 +349,13 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                 ))}
               </Select>
             </Field>
-            <Field label="Levels" hint="Click + to add a level">
+            <EditableHeadingField
+              heading={course.sectionHeadings.chooseLevel}
+              fallback="Choose your level"
+              suffix="(levels)"
+              onChange={(v) => setHeading("chooseLevel", v)}
+              hint="Click + to add a level. The pencil renames the heading above the level cards on the website."
+            >
               <div className="flex flex-wrap items-center gap-1.5 rounded-[6px] border border-border bg-white p-2 min-h-[38px]">
                 {course.levels.map((lvl) => (
                   <span
@@ -369,13 +387,21 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                   ))}
                 </select>
               </div>
-            </Field>
+            </EditableHeadingField>
           </div>
         </Card>
 
         <Card>
           <CardHeader title="Pricing & Timing by Level" />
           <div className="p-4">
+            <div className="mb-4">
+              <EditableHeadingField
+                heading={course.sectionHeadings.chooseSubLevel}
+                fallback="Choose your subjects"
+                onChange={(v) => setHeading("chooseSubLevel", v)}
+                hint="Heading above the sub-level cards on the website. Shown only when the chosen level has sub-levels."
+              />
+            </div>
             {course.levels.length === 0 ? (
               <p className="text-[13px] text-ink-faint">Add a level above to set its price.</p>
             ) : (
@@ -408,40 +434,26 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                     </div>
 
                     {/* Batch timing shown on the level card */}
-                    <div className="grid grid-cols-2 sm:grid-cols-[140px_1fr_1fr_1fr] gap-3 items-end">
-                      <div className="hidden sm:block text-[12px] text-ink-faint sm:pb-2">Batch timing</div>
-                      <Field label="Days">
-                        <Input
-                          value={course.levelSchedules[lvl]?.days ?? ""}
-                          onChange={(e) => updateSchedule(lvl, { days: e.target.value })}
-                          placeholder="Mon & Wed"
-                        />
-                      </Field>
-                      <Field label="Time (Pakistan time)">
-                        <Input
-                          type="time"
-                          value={course.levelSchedules[lvl]?.time ?? ""}
-                          onChange={(e) => updateSchedule(lvl, { time: e.target.value })}
-                        />
-                      </Field>
-                      <Field label="Duration (mins)">
-                        <Input
-                          type="number"
-                          min="0"
-                          value={course.levelSchedules[lvl]?.durationMins || ""}
-                          onChange={(e) => updateSchedule(lvl, { durationMins: e.target.value === "" ? 0 : Number(e.target.value) })}
-                          placeholder="90"
-                        />
-                      </Field>
+                    <div className="grid sm:grid-cols-[140px_1fr] gap-3">
+                      <div className="text-[12px] text-ink-faint sm:pt-2">
+                        Batch timing
+                        <span className="block text-[11px]">Days · time (Pakistan) · mins</span>
+                      </div>
+                      <SessionsEditor
+                        sessions={course.levelSchedules[lvl]?.sessions ?? []}
+                        onChange={(sessions) => setLevelSessions(lvl, sessions)}
+                        addLabel={`Add timing to ${lvl}`}
+                        emptyText="No days set: the website shows its default timing for this level."
+                      />
                     </div>
 
                     {/* Sub-levels (optional): students pick these after choosing the level */}
                     <div className="sm:pl-[152px] grid gap-2">
                       {subs.length > 0 && (
                         <div className="hidden sm:grid grid-cols-[1fr_1fr_1fr_28px] gap-2 text-[11px] font-medium text-ink-faint uppercase tracking-wide">
-                          <span>Sub-level · Days</span>
-                          <span>Original (PKR) · Time (PKT)</span>
-                          <span>Discounted (PKR) · Mins</span>
+                          <span>Sub-level</span>
+                          <span>Original (PKR)</span>
+                          <span>Discounted (PKR)</span>
                           <span />
                         </div>
                       )}
@@ -482,36 +494,18 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                             </button>
                           </div>
                         </div>
-                        {/* Optional own timing; empty time = use the level's timing */}
-                        <div className="grid grid-cols-3 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
-                          <Input
-                            value={s.days}
-                            onChange={(e) => updateSubLevel(lvl, i, { days: e.target.value })}
-                            placeholder={course.levelSchedules[lvl]?.days || "Days"}
-                            aria-label={`${s.name || "Sub-level"} days`}
-                          />
-                          <Input
-                            type="time"
-                            value={s.time}
-                            onChange={(e) => updateSubLevel(lvl, i, { time: e.target.value })}
-                            aria-label={`${s.name || "Sub-level"} time (Pakistan time)`}
-                          />
-                          <Input
-                            type="number"
-                            min="0"
-                            value={s.durationMins || ""}
-                            onChange={(e) => updateSubLevel(lvl, i, { durationMins: e.target.value === "" ? 0 : Number(e.target.value) })}
-                            placeholder={course.levelSchedules[lvl]?.durationMins ? String(course.levelSchedules[lvl].durationMins) : "Mins"}
-                            aria-label={`${s.name || "Sub-level"} duration in minutes`}
-                          />
-                        </div>
+                        {/* Optional own timing; no days = use the level's timing */}
+                        <SessionsEditor
+                          sessions={s.sessions}
+                          onChange={(sessions) => updateSubLevel(lvl, i, { sessions })}
+                          addLabel={`Add timing to ${s.name || "this sub-level"}`}
+                          emptyText={`Uses ${lvl}'s timing.`}
+                        />
                         </div>
                       ))}
                       <button
                         type="button"
-                        onClick={() =>
-                          setSubLevels(lvl, [...subs, { name: "", price: 0, originalPrice: 0, days: "", time: "", durationMins: 0 }])
-                        }
+                        onClick={() => setSubLevels(lvl, [...subs, { name: "", price: 0, originalPrice: 0, sessions: [] }])}
                         className="justify-self-start inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:text-accent-hover"
                       >
                         <Plus size={13} /> Add sub-level to {lvl}
@@ -525,9 +519,10 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
             <p className="mt-3 text-[12px] text-ink-faint">
               Each level is priced on its own. A level left empty uses the first level&apos;s price on the website.
               Sub-levels are optional: when a level has them, students must pick at least one. A sub-level without a
-              price is charged at 40% of its level&apos;s price. Batch time is entered in Pakistan time and shown to
-              each visitor in their own timezone; a level without a time keeps the default timing. Each sub-level can
-              have its own days, time and duration (second row); leave its time empty to use the level&apos;s timing.
+              price is charged at 40% of its level&apos;s price. Batch timing: in each row, click one or more days
+              that share a time (Pakistan time) and duration; add another row for days with a different time.
+              Visitors see it in their own timezone. A level with no timing keeps the default, and a sub-level with
+              no timing uses its level&apos;s.
             </p>
           </div>
         </Card>
@@ -535,21 +530,39 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
         <Card>
           <CardHeader title="Public Course Content" />
           <div className="p-4 grid gap-4">
+            <EditableHeadingField
+              heading={course.sectionHeadings.eyebrow}
+              fallback="Course Detail"
+              onChange={(v) => setHeading("eyebrow", v)}
+              hint="Small label shown above the course name at the top of the course page."
+            />
             <Field label="Short description">
               <Textarea value={course.shortDescription} onChange={(e) => update("shortDescription", e.target.value)} />
             </Field>
             <Field label="Long description">
               <Textarea value={course.longDescription} onChange={(e) => update("longDescription", e.target.value)} className="min-h-[140px]" />
             </Field>
-            <Field label="Topics (comma-separated)">
+            <EditableHeadingField
+              heading={course.sectionHeadings.whatYouLearn}
+              fallback="What You'll Learn"
+              suffix="(topics, comma-separated)"
+              onChange={(v) => setHeading("whatYouLearn", v)}
+              hint={HIDDEN_WHEN_EMPTY}
+            >
               <Input value={course.topics.join(", ")} onChange={(e) => update("topics", e.target.value.split(",").map((v) => v.trim()).filter(Boolean))} />
-            </Field>
+            </EditableHeadingField>
             <Field label="What students will learn (comma-separated)">
               <Input value={course.whatYouWillLearn.join(", ")} onChange={(e) => update("whatYouWillLearn", e.target.value.split(",").map((v) => v.trim()).filter(Boolean))} />
             </Field>
-            <Field label="Benefits (comma-separated)">
+            <EditableHeadingField
+              heading={course.sectionHeadings.courseStructure}
+              fallback="Course Structure"
+              suffix="(benefits, comma-separated)"
+              onChange={(v) => setHeading("courseStructure", v)}
+              hint={HIDDEN_WHEN_EMPTY}
+            >
               <Input value={course.benefits.join(", ")} onChange={(e) => update("benefits", e.target.value.split(",").map((v) => v.trim()).filter(Boolean))} />
-            </Field>
+            </EditableHeadingField>
           </div>
         </Card>
 

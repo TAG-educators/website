@@ -13,17 +13,34 @@ export interface LevelPrice {
   originalPrice: number;
 }
 
-// Batch timing for one level; time is Pakistan time "HH:MM" (24h).
-export interface LevelSchedule {
-  days: string;
+// One timing row: the same time on one or more days ("Mon".."Sun").
+// time is Pakistan time "HH:MM" (24h).
+export interface ScheduleSession {
+  days: string[];
   time: string;
   durationMins: number;
 }
 
-// A sub-level without its own time uses its level's timing.
+// Batch timing for one level: each day has its own time and duration.
+export interface LevelSchedule {
+  sessions: ScheduleSession[];
+}
+
+// Headings on the public course page; blank means "use the default".
+export interface CourseSectionHeadings {
+  eyebrow?: string;
+  chooseLevel?: string;
+  chooseSubLevel?: string;
+  whatYouLearn?: string;
+  courseStructure?: string;
+}
+
+// A sub-level without its own sessions uses its level's timing.
 export interface SubLevel extends LevelPrice, LevelSchedule {
   name: string;
 }
+
+export const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 export interface Course {
   id: string;
@@ -52,6 +69,7 @@ export interface Course {
   levelPrices: Record<string, LevelPrice>;
   subLevels: Record<string, SubLevel[]>;
   levelSchedules: Record<string, LevelSchedule>;
+  sectionHeadings: CourseSectionHeadings;
   updatedAt: string;
 }
 

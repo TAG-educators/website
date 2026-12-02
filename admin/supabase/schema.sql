@@ -65,6 +65,7 @@ create table if not exists public.courses (
   level_prices    jsonb not null default '{}'::jsonb,
   sub_levels      jsonb not null default '{}'::jsonb,
   level_schedules jsonb not null default '{}'::jsonb,
+  section_headings jsonb not null default '{}'::jsonb,
   updated_at      timestamptz not null default now()
 );
 

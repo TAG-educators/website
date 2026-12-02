@@ -5,7 +5,8 @@
 // ============================================================
 
 import { supabase } from "./supabase";
-import type { Course, Level, LevelPrice, LevelSchedule, Status, SubLevel } from "./types";
+import { WEEK_DAYS } from "./types";
+import type { Course, CourseSectionHeadings, Level, LevelPrice, LevelSchedule, ScheduleSession, Status, SubLevel } from "./types";
 
 // ---------- DB row shape (snake_case from Supabase) ----------
 interface CourseRow {
@@ -33,15 +34,42 @@ interface CourseRow {
   batch_size: number;
   sort_order?: number;
   level_prices?: Record<string, Partial<LevelPrice>> | null;
-  sub_levels?: Record<string, Partial<SubLevel>[]> | null;
-  level_schedules?: Record<string, Partial<LevelSchedule>> | null;
+  sub_levels?: Record<string, (Partial<SubLevel> & LegacyTiming)[]> | null;
+  level_schedules?: Record<string, Partial<LevelSchedule> & LegacyTiming> | null;
+  section_headings?: CourseSectionHeadings | null;
   updated_at: string;
+}
+
+// Timing saved before per-day sessions: one "days" text with a single time.
+interface LegacyTiming {
+  days?: string;
+  time?: string;
+  durationMins?: number;
+}
+
+function parseSessions(raw: (Partial<LevelSchedule> & LegacyTiming) | null | undefined): ScheduleSession[] {
+  if (Array.isArray(raw?.sessions)) {
+    return raw.sessions.map((s) => {
+      // Rows saved with a single "day" become a one-day list.
+      const legacyDay = (s as { day?: string })?.day;
+      const days = Array.isArray(s?.days) ? s.days.map(String) : legacyDay ? [String(legacyDay)] : [];
+      return {
+        days: WEEK_DAYS.filter((d) => days.includes(d)),
+        time: String(s?.time ?? ""),
+        durationMins: Number(s?.durationMins) || 0,
+      };
+    });
+  }
+  if (!raw?.time) return [];
+  // "Mon & Wed" at one time becomes one row with those days.
+  const days = WEEK_DAYS.filter((d) => new RegExp(`\\b${d}`, "i").test(String(raw.days ?? "")));
+  return [{ days, time: String(raw.time), durationMins: Number(raw.durationMins) || 0 }];
 }
 
 function parseLevelSchedules(raw: CourseRow["level_schedules"]): Record<string, LevelSchedule> {
   const out: Record<string, LevelSchedule> = {};
   for (const [level, s] of Object.entries(raw ?? {})) {
-    out[level] = { days: String(s?.days ?? ""), time: String(s?.time ?? ""), durationMins: Number(s?.durationMins) || 0 };
+    out[level] = { sessions: parseSessions(s) };
   }
   return out;
 }
@@ -56,9 +84,7 @@ function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]
         name: s.name!.trim(),
         price: Number(s.price) || 0,
         originalPrice: Number(s.originalPrice) || 0,
-        days: String(s.days ?? ""),
-        time: String(s.time ?? ""),
-        durationMins: Number(s.durationMins) || 0,
+        sessions: parseSessions(s),
       }));
   }
   return out;
@@ -101,6 +127,7 @@ function rowToCourse(row: CourseRow): Course {
     levelPrices: parseLevelPrices(row.level_prices),
     subLevels: parseSubLevels(row.sub_levels),
     levelSchedules: parseLevelSchedules(row.level_schedules),
+    sectionHeadings: row.section_headings ?? {},
     updatedAt: row.updated_at,
   };
 }
@@ -132,6 +159,7 @@ function courseToRow(c: Partial<Course>): Partial<CourseRow> {
   if (c.levelPrices !== undefined) row.level_prices = c.levelPrices;
   if (c.subLevels !== undefined) row.sub_levels = c.subLevels;
   if (c.levelSchedules !== undefined) row.level_schedules = c.levelSchedules;
+  if (c.sectionHeadings !== undefined) row.section_headings = c.sectionHeadings;
   return row;
 }
 
@@ -186,10 +214,11 @@ export async function fetchCourseBySlug(
 }
 
 export async function createCourse(
-  c: Omit<Course, "id" | "updatedAt" | "sortOrder" | "levelPrices" | "subLevels" | "levelSchedules"> & {
+  c: Omit<Course, "id" | "updatedAt" | "sortOrder" | "levelPrices" | "subLevels" | "levelSchedules" | "sectionHeadings"> & {
     levelPrices?: Course["levelPrices"];
     subLevels?: Course["subLevels"];
     levelSchedules?: Course["levelSchedules"];
+    sectionHeadings?: Course["sectionHeadings"];
   },
 ): Promise<{ data: Course | null; error: string | null }> {
   const row = courseToRow(c);

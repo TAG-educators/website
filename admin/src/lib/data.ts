@@ -54,7 +54,7 @@ export function getCourses(): Course[] {
       topics: [], whatYouWillLearn: [], benefits: [], teacherIds: teacherIds as string[],
       price: price as number, originalPrice: 0, currency: "USD", status: status as Status, featured: featured as boolean,
       startDate: startDate as string | null, batchSize: batchSize as number,
-      sortOrder: index, levelPrices: {}, subLevels: {}, levelSchedules: {},
+      sortOrder: index, levelPrices: {}, subLevels: {}, levelSchedules: {}, sectionHeadings: {},
       updatedAt: `2026-09-${25 - index}T10:00:00Z`,
     })),
   ];
@@ -298,6 +298,7 @@ export function getNewCourse(): Course {
     levelPrices: {},
     subLevels: {},
     levelSchedules: {},
+    sectionHeadings: {},
     updatedAt: new Date().toISOString(),
   };
 }
