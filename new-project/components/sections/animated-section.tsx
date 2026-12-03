@@ -1,6 +1,7 @@
 'use client';
 
-import { motion, type Variants } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { type Variants } from 'framer-motion';
 import { type ReactNode, useState, useEffect } from 'react';
 
 type AnimationType = 'fade-up' | 'fade-in' | 'slide-left' | 'slide-right' | 'scale';

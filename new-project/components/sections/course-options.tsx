@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Clock, Calendar, Check, GraduationCap, BookOpen, Award } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Clock, Calendar, Check, GraduationCap, BookOpen, Award, Users } from 'lucide-react';
 import { courseHeading, type Course } from '@/lib/courses';
 import { useCurrency } from '@/components/providers/currency-provider';
 import { SUBJECT_SEPARATOR, levelPriceFor, subLevelPriceFor } from '@/lib/pricing';
@@ -34,18 +34,16 @@ export function CourseOptions({
   const [timezone, setTimezone] = useState<string | null>(null);
   const { format, convert, currency } = useCurrency();
 
+  // Pakistan-time schedules, rendered invisibly until the local times are ready so
+  // the cards already have their final height on the first paint.
+  const pktSchedules = useMemo(() => buildSchedules(course, (s) => s), [course]);
   useEffect(() => {
-    const out: Record<string, ClassSession[]> = {};
-    for (const level of course.levels) {
-      out[level] = toLocalSessions(sessionsForLevel(course, level));
-      for (const sub of course.subLevels?.[level] ?? []) {
-        out[`${level}${SUBJECT_SEPARATOR}${sub}`] = toLocalSessions(sessionsForSubLevel(course, level, sub));
-      }
-    }
-    setSchedules(out);
+    setSchedules(buildSchedules(course, toLocalSessions));
     setTimezone(localTimezoneLabel());
   }, [course]);
-  const hasAnyTiming = !!schedules && Object.values(schedules).some((s) => s.length > 0);
+  const shownSchedules = schedules ?? pktSchedules;
+  const pending = !schedules;
+  const hasAnyTiming = Object.values(shownSchedules).some((s) => s.length > 0);
 
   // One card per (level, sub-level); the key matches the cart label "Level — Sub-level".
   const activeSubLevels = selectedLevels.flatMap((level) =>
@@ -103,7 +101,9 @@ export function CourseOptions({
                 Live {course.name} classes and exam preparation.
               </span>
 
-              <BatchTiming sessions={schedules?.[level]} selected={selected} />
+              <EnrolledStudents count={course.levelPrices?.[level]?.enrolled} selected={selected} />
+
+              <BatchTiming sessions={shownSchedules[level]} selected={selected} pending={pending} />
 
               {/* Price */}
               <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
@@ -166,7 +166,9 @@ export function CourseOptions({
                     {showLevelOnSubCards ? `${course.name} — ${level}` : `${course.name} — ${sub}`}
                   </span>
 
-                  <BatchTiming sessions={schedules?.[key]} selected={selected} />
+                  <EnrolledStudents count={course.subLevelPrices?.[level]?.[sub]?.enrolled} selected={selected} />
+
+                  <BatchTiming sessions={shownSchedules[key]} selected={selected} pending={pending} />
 
                   {/* Price */}
                   <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
@@ -188,21 +190,37 @@ export function CourseOptions({
         </div>
       )}
 
-      {hasAnyTiming && timezone && (
-        <p className="mt-4 text-[0.78rem] text-white/50">
-          Times shown in your local timezone ({timezone}). Contact us on WhatsApp for other slots.
+      {hasAnyTiming && (
+        <p className="mt-4 text-[0.78rem] text-white/50" style={timezone ? undefined : { visibility: 'hidden' }}>
+          Times shown in your local timezone ({timezone ?? 'Local'}). Contact us on WhatsApp for other slots.
         </p>
       )}
     </div>
   );
 }
 
+// "Enrolled students: 25", set per level / sub-level in the admin; hidden when not set.
+function EnrolledStudents({ count, selected }: { count: number | undefined; selected: boolean }) {
+  if (!count || count <= 0) return null;
+  return (
+    <span className={`mt-3 flex items-center gap-1.5 pl-2 text-[0.82rem] ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
+      <Users className={`h-3.5 w-3.5 shrink-0 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
+      Enrolled students:
+      <span className={`font-semibold ${selected ? 'text-white' : 'text-foreground'}`}>{count}</span>
+    </span>
+  );
+}
+
 // One line per time slot: "Mon, Wed   7:00 PM · 90 mins".
-function BatchTiming({ sessions, selected }: { sessions: ClassSession[] | undefined; selected: boolean }) {
+function BatchTiming({ sessions, selected, pending }: { sessions: ClassSession[] | undefined; selected: boolean; pending: boolean }) {
   if (!sessions || sessions.length === 0) return null;
   const groups = groupSessions(sessions);
   return (
-    <div className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}>
+    <div
+      className={`mt-4 border-t pt-3 pl-2 ${selected ? 'border-white/20' : 'border-border'}`}
+      style={pending ? { visibility: 'hidden' } : undefined}
+      aria-hidden={pending || undefined}
+    >
       <div className="flex items-center gap-2">
         <Clock className={`h-3.5 w-3.5 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
         <span className={`text-[0.72rem] font-semibold uppercase tracking-wider ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>
@@ -227,4 +245,16 @@ function BatchTiming({ sessions, selected }: { sessions: ClassSession[] | undefi
       </ul>
     </div>
   );
+}
+
+// Class times keyed by level and by "Level — Sub-level", converted with `convert`.
+function buildSchedules(course: Course, convert: (s: ClassSession[]) => ClassSession[]) {
+  const out: Record<string, ClassSession[]> = {};
+  for (const level of course.levels) {
+    out[level] = convert(sessionsForLevel(course, level));
+    for (const sub of course.subLevels?.[level] ?? []) {
+      out[`${level}${SUBJECT_SEPARATOR}${sub}`] = convert(sessionsForSubLevel(course, level, sub));
+    }
+  }
+  return out;
 }

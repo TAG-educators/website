@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "@/lib/motion";
+import { AnimatePresence } from "framer-motion";
 import { Trash2, Send, Loader2, CheckCircle, ArrowRight, ShoppingCart, BookOpen, MessageCircle, Plus, Clock, Calendar } from "lucide-react";
 import { useCart } from "@/components/providers/cart-provider";
 import { advanceVoyageStage } from "@/components/sections/voyage-tracker";

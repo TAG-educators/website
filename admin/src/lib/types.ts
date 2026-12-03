@@ -11,6 +11,8 @@ export type Level = "O Level" | "A Level" | "AS Level" | "A2 Level" | "IGCSE";
 export interface LevelPrice {
   price: number;
   originalPrice: number;
+  // Shown on the level / sub-level card as "Enrolled students"; 0 hides it.
+  enrolled?: number;
 }
 
 // One timing row: the same time on one or more days ("Mon".."Sun").

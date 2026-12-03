@@ -1,6 +1,7 @@
 'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { usePageSections, findSection, sectionVisibilityClass } from '@/hooks/use-page-sections';
@@ -98,6 +99,8 @@ export function TestimonialsSection() {
           WebkitOverflowScrolling: 'touch',
           overflowY: 'hidden',
           padding: '0 max(24px, calc((100vw - 1200px) / 2 + 24px))',
+          // Keeps the first video beside the side space instead of snapping it to the screen edge.
+          scrollPaddingInline: 'max(24px, calc((100vw - 1200px) / 2 + 24px))',
         }}
       >
         {reelItems.map((item, i) => (

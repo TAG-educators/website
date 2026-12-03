@@ -114,7 +114,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
     setCourse((c) => ({ ...c, [key]: value }));
   }
 
-  function updateLevelPrice(level: string, field: "price" | "originalPrice", value: number) {
+  function updateLevelPrice(level: string, field: "price" | "originalPrice" | "enrolled", value: number) {
     setCourse((c) => ({
       ...c,
       levelPrices: {
@@ -411,7 +411,7 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                   const subs = course.subLevels[lvl] ?? [];
                   return (
                     <div key={lvl} className="rounded-[8px] border border-border p-3 grid gap-3">
-                    <div className="grid sm:grid-cols-[140px_1fr_1fr] gap-3 items-end">
+                    <div className="grid sm:grid-cols-[140px_1fr_1fr_130px] gap-3 items-end">
                       <div className="text-[13px] font-medium text-ink sm:pb-2">{lvl}</div>
                       <Field label="Original Price (PKR)" hint="Strike-through value.">
                         <Input
@@ -429,6 +429,15 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                           value={!lp || lp.price === 0 ? "" : lp.price}
                           onChange={(e) => updateLevelPrice(lvl, "price", e.target.value === "" ? 0 : Number(e.target.value))}
                           placeholder="21000"
+                        />
+                      </Field>
+                      <Field label="Enrolled Students" hint="Empty hides it.">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={!lp?.enrolled ? "" : lp.enrolled}
+                          onChange={(e) => updateLevelPrice(lvl, "enrolled", e.target.value === "" ? 0 : Number(e.target.value))}
+                          placeholder="25"
                         />
                       </Field>
                     </div>
@@ -450,16 +459,17 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                     {/* Sub-levels (optional): students pick these after choosing the level */}
                     <div className="sm:pl-[152px] grid gap-2">
                       {subs.length > 0 && (
-                        <div className="hidden sm:grid grid-cols-[1fr_1fr_1fr_28px] gap-2 text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                        <div className="hidden sm:grid grid-cols-[1fr_1fr_1fr_90px_28px] gap-2 text-[11px] font-medium text-ink-faint uppercase tracking-wide">
                           <span>Sub-level</span>
                           <span>Original (PKR)</span>
                           <span>Discounted (PKR)</span>
+                          <span>Enrolled</span>
                           <span />
                         </div>
                       )}
                       {subs.map((s, i) => (
                         <div key={i} className="grid gap-2 rounded-[6px] bg-bg-muted p-2">
-                        <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_28px] gap-2 items-center">
+                        <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_90px_28px] gap-2 items-center">
                           <Input
                             className="col-span-2 sm:col-span-1"
                             value={s.name}
@@ -483,6 +493,14 @@ export default function CourseEditPage({ params }: { params: Promise<{ id: strin
                               onChange={(e) => updateSubLevel(lvl, i, { price: e.target.value === "" ? 0 : Number(e.target.value) })}
                               placeholder="Discounted"
                               aria-label={`${s.name || "Sub-level"} discounted price`}
+                            />
+                            <Input
+                              type="number"
+                              min="0"
+                              value={!s.enrolled ? "" : s.enrolled}
+                              onChange={(e) => updateSubLevel(lvl, i, { enrolled: e.target.value === "" ? 0 : Number(e.target.value) })}
+                              placeholder="Enrolled"
+                              aria-label={`${s.name || "Sub-level"} enrolled students`}
                             />
                             <button
                               type="button"

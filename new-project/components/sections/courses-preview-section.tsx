@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import type { Course } from '@/lib/courses';
 import { useSiteData } from '@/components/providers/site-data-provider';

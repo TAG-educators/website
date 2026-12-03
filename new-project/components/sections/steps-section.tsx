@@ -1,10 +1,14 @@
 ﻿'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { usePageSections, findSection, sectionVisibilityClass } from '@/hooks/use-page-sections';
 import { useSiteData } from '@/components/providers/site-data-provider';
+
+// Side space of the review row, lined up with the page content.
+const REEL_GUTTER = 'max(24px, calc((100vw - 1200px) / 2 + 24px))';
 
 const defaultTestimonialItems = [
   {
@@ -100,16 +104,29 @@ export function StepsSection() {
             {title}
           </h2>
         </motion.div>
+      </div>
 
-        <div className="mt-12 flex flex-wrap justify-center gap-6">
+      {/* One horizontal row: centred while the reviews fit, otherwise it starts at the
+          left (first review) and scrolls right towards the latest. */}
+      <div
+        className="reel-scroll mt-12 flex gap-6 overflow-x-auto py-2"
+        style={{
+          scrollSnapType: 'x mandatory',
+          WebkitOverflowScrolling: 'touch',
+          overflowY: 'hidden',
+          padding: `8px ${REEL_GUTTER}`,
+          scrollPaddingInline: REEL_GUTTER,
+        }}
+      >
           {testimonialItems.map((item, i) => (
             <motion.div
               key={item.name + i}
-              className="flex w-full sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]"
+              className="flex w-[85vw] max-w-[380px] flex-none"
+              style={{ scrollSnapAlign: 'start' }}
               initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
               whileInView={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.1, margin: '0px 0px -40px 0px' }}
-              transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.5, delay: Math.min(i, 3) * 0.1, ease: [0.22, 1, 0.36, 1] }}
             >
               <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-white p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-premium-lg hover:border-[#b472cc]/30">
                 {/* Quote mark decoration */}
@@ -145,7 +162,6 @@ export function StepsSection() {
               </div>
             </motion.div>
           ))}
-        </div>
       </div>
     </section>
   );

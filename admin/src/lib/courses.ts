@@ -84,6 +84,7 @@ function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]
         name: s.name!.trim(),
         price: Number(s.price) || 0,
         originalPrice: Number(s.originalPrice) || 0,
+        enrolled: Number(s.enrolled) || 0,
         sessions: parseSessions(s),
       }));
   }
@@ -94,7 +95,11 @@ function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]
 function parseLevelPrices(raw: CourseRow["level_prices"]): Record<string, LevelPrice> {
   const out: Record<string, LevelPrice> = {};
   for (const [level, v] of Object.entries(raw ?? {})) {
-    out[level] = { price: Number(v?.price) || 0, originalPrice: Number(v?.originalPrice) || 0 };
+    out[level] = {
+      price: Number(v?.price) || 0,
+      originalPrice: Number(v?.originalPrice) || 0,
+      enrolled: Number(v?.enrolled) || 0,
+    };
   }
   return out;
 }

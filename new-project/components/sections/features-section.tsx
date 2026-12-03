@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { IconBlock } from './icon-block';
 import { FloatingSymbols } from '@/components/sections/floating-symbols';
 import { usePageSections, findSection, sectionVisibilityClass, type SectionData } from '@/hooks/use-page-sections';

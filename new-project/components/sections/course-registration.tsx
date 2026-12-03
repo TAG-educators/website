@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { AnimatePresence } from 'framer-motion';
 import { Plus, ShoppingCart, MessageCircle, Check } from 'lucide-react';
 import Link from 'next/link';
 import { CourseOptions } from '@/components/sections/course-options';

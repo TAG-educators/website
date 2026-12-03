@@ -34,7 +34,7 @@ export async function getCourses(): Promise<Course[]> {
 
       // Admin-managed sub-levels win; older rows fall back to the hard-coded list.
       const subLevels: Record<string, string[]> = {};
-      const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number }>> = {};
+      const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number; enrolled: number }>> = {};
       const subLevelSchedules: Record<string, Record<string, ClassSession[]>> = {};
       for (const [level, list] of Object.entries((row.sub_levels ?? {}) as Record<string, any[]>)) {
         if (!Array.isArray(list)) continue;
@@ -42,7 +42,10 @@ export async function getCourses(): Promise<Course[]> {
         if (named.length === 0) continue;
         subLevels[level] = named.map((s) => s.name.trim());
         subLevelPrices[level] = Object.fromEntries(
-          named.map((s) => [s.name.trim(), { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0 }])
+          named.map((s) => [
+            s.name.trim(),
+            { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0, enrolled: Number(s.enrolled) || 0 },
+          ])
         );
         const timed = named
           .map((s) => [s.name.trim(), parseSessions(s)] as const)
@@ -75,8 +78,11 @@ export async function getCourses(): Promise<Course[]> {
         originalPrice: Number(row.original_price) > 0 ? Number(row.original_price) : 0,
         price: Number(row.price) > 0 ? Number(row.price) : 0,
         levelPrices: Object.fromEntries(
-          Object.entries((row.level_prices ?? {}) as Record<string, { price?: number; originalPrice?: number }>).map(
-            ([level, p]) => [level, { price: Number(p?.price) || 0, originalPrice: Number(p?.originalPrice) || 0 }]
+          Object.entries((row.level_prices ?? {}) as Record<string, { price?: number; originalPrice?: number; enrolled?: number }>).map(
+            ([level, p]) => [
+              level,
+              { price: Number(p?.price) || 0, originalPrice: Number(p?.originalPrice) || 0, enrolled: Number(p?.enrolled) || 0 },
+            ]
           )
         ),
       };

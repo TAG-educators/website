@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "@/lib/motion";
+import { useReducedMotion } from "framer-motion";
 import * as Icons from "lucide-react";
 import { PageLayout } from "@/components/sections/page-layout";
 import { FloatingSymbols } from "@/components/sections/floating-symbols";

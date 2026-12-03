@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import {
   Accordion,

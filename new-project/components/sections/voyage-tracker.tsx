@@ -30,9 +30,19 @@ function setStoredStage(n: number) {
   } catch {}
 }
 
+// The step a page always shows, or null when it depends on earlier pages.
+function stageForPath(pathname: string): number | null {
+  if (pathname === '/') return 0;
+  if (pathname === '/courses') return 1;
+  if (pathname.startsWith('/courses/')) return 2;
+  if (pathname === '/cart') return 3;
+  return null;
+}
+
 export function VoyageTracker() {
   const pathname = usePathname();
-  const [stage, setStage] = useState(0);
+  // Start on the step the address implies so the server HTML already shows it.
+  const [stage, setStage] = useState(() => stageForPath(pathname) ?? 0);
 
   useEffect(() => {
     let pageStage = 0;

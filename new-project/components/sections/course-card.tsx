@@ -1,7 +1,8 @@
 ﻿'use client';
 
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from '@/lib/motion';
+import { useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import type { Course } from '@/lib/courses';
 
