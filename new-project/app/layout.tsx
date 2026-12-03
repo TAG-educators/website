@@ -2,10 +2,11 @@ import './globals.css';
 import type { Metadata } from 'next';
 import { CartProvider } from '@/components/providers/cart-provider';
 import { CurrencyProvider } from '@/components/providers/currency-provider';
-import { FontProvider } from '@/components/providers/font-provider';
+import { siteFont } from '@/lib/fonts';
 import { PageTransition } from '@/components/sections/page-transition';
 import { SiteDataProvider } from '@/components/providers/site-data-provider';
 import { getSiteData } from '@/lib/site-data';
+import { FreshData } from '@/components/providers/fresh-data';
 
 // Admin content is read on every request so edits show up immediately.
 export const dynamic = 'force-dynamic';
@@ -59,21 +60,23 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const siteData = await getSiteData();
+  // The font chosen in admin Settings, applied before the first paint.
+  const font = siteFont(siteData.settings?.font);
 
   return (
-    <html lang="en">
+    <html lang="en" style={{ '--font-inter': font.family } as React.CSSProperties}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+        {font.name !== 'Inter' && font.name !== 'Playfair Display' && <link href={font.url} rel="stylesheet" />}
       </head>
       <body className="font-sans antialiased">
+        <FreshData />
         <SiteDataProvider value={siteData}>
           <CartProvider>
             <CurrencyProvider>
-              <FontProvider>
-                <PageTransition>{children}</PageTransition>
-              </FontProvider>
+              <PageTransition>{children}</PageTransition>
             </CurrencyProvider>
           </CartProvider>
         </SiteDataProvider>

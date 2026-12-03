@@ -4,6 +4,10 @@
 
 @layer base {
   :root {
+    /* Site font (the layout overrides it with the font chosen in admin Settings).
+       Headings use the same font, as they always have on the live site. */
+    --font-inter: 'Inter', system-ui, sans-serif;
+    --font-playfair: var(--font-inter);
     --background: 0 0% 100%;
     --foreground: 289 44% 11%;
     --card: 0 0% 100%;
