@@ -15,9 +15,9 @@ export type Course = {
   benefits: string[];
   originalPrice: number;
   price: number;
-  levelPrices?: Record<string, { price: number; originalPrice: number; enrolled?: number }>;
+  levelPrices?: Record<string, { price: number; originalPrice: number; enrolled?: number; maxStudents?: number }>;
   // level -> sub-level name -> price (0 = 40% of the level's price)
-  subLevelPrices?: Record<string, Record<string, { price: number; originalPrice: number; enrolled?: number }>>;
+  subLevelPrices?: Record<string, Record<string, { price: number; originalPrice: number; enrolled?: number; maxStudents?: number }>>;
   // level -> class days, each with its own Pakistan time "HH:MM" and duration
   levelSchedules?: Record<string, ClassSession[]>;
   // level -> sub-level name -> its own class days (only when the admin set some)

@@ -29,12 +29,13 @@ export async function getCourses(): Promise<Course[]> {
     if (error) return localCourses;
     if (!data) return localCourses;
 
-    return data.map((row: any) => {
+    // Draft and archived courses are hidden from the site (and can't be registered for).
+    return data.filter((row: any) => !row.status || row.status === 'published').map((row: any) => {
       const local = localCourses.find((c) => c.slug === row.slug);
 
       // Admin-managed sub-levels win; older rows fall back to the hard-coded list.
       const subLevels: Record<string, string[]> = {};
-      const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number; enrolled: number }>> = {};
+      const subLevelPrices: Record<string, Record<string, { price: number; originalPrice: number; enrolled: number; maxStudents: number }>> = {};
       const subLevelSchedules: Record<string, Record<string, ClassSession[]>> = {};
       for (const [level, list] of Object.entries((row.sub_levels ?? {}) as Record<string, any[]>)) {
         if (!Array.isArray(list)) continue;
@@ -44,7 +45,12 @@ export async function getCourses(): Promise<Course[]> {
         subLevelPrices[level] = Object.fromEntries(
           named.map((s) => [
             s.name.trim(),
-            { price: Number(s.price) || 0, originalPrice: Number(s.originalPrice) || 0, enrolled: Number(s.enrolled) || 0 },
+            {
+              price: Number(s.price) || 0,
+              originalPrice: Number(s.originalPrice) || 0,
+              enrolled: Number(s.enrolled) || 0,
+              maxStudents: Number(s.maxStudents) || 0,
+            },
           ])
         );
         const timed = named
@@ -78,10 +84,15 @@ export async function getCourses(): Promise<Course[]> {
         originalPrice: Number(row.original_price) > 0 ? Number(row.original_price) : 0,
         price: Number(row.price) > 0 ? Number(row.price) : 0,
         levelPrices: Object.fromEntries(
-          Object.entries((row.level_prices ?? {}) as Record<string, { price?: number; originalPrice?: number; enrolled?: number }>).map(
+          Object.entries((row.level_prices ?? {}) as Record<string, { price?: number; originalPrice?: number; enrolled?: number; maxStudents?: number }>).map(
             ([level, p]) => [
               level,
-              { price: Number(p?.price) || 0, originalPrice: Number(p?.originalPrice) || 0, enrolled: Number(p?.enrolled) || 0 },
+              {
+                price: Number(p?.price) || 0,
+                originalPrice: Number(p?.originalPrice) || 0,
+                enrolled: Number(p?.enrolled) || 0,
+                maxStudents: Number(p?.maxStudents) || 0,
+              },
             ]
           )
         ),

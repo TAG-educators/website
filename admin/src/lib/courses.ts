@@ -85,6 +85,7 @@ function parseSubLevels(raw: CourseRow["sub_levels"]): Record<string, SubLevel[]
         price: Number(s.price) || 0,
         originalPrice: Number(s.originalPrice) || 0,
         enrolled: Number(s.enrolled) || 0,
+        maxStudents: Number(s.maxStudents) || 0,
         sessions: parseSessions(s),
       }));
   }
@@ -99,6 +100,7 @@ function parseLevelPrices(raw: CourseRow["level_prices"]): Record<string, LevelP
       price: Number(v?.price) || 0,
       originalPrice: Number(v?.originalPrice) || 0,
       enrolled: Number(v?.enrolled) || 0,
+      maxStudents: Number(v?.maxStudents) || 0,
     };
   }
   return out;

@@ -13,6 +13,8 @@ export interface LevelPrice {
   originalPrice: number;
   // Shown on the level / sub-level card as "Enrolled students"; 0 hides it.
   enrolled?: number;
+  // Batch size; when enrolled reaches it the card shows "Batch full". 0 = no limit.
+  maxStudents?: number;
 }
 
 // One timing row: the same time on one or more days ("Mon".."Sun").

@@ -16,6 +16,7 @@ type CartContextType = {
   items: CartItem[];
   addItem: (item: CartItem) => void;
   removeItem: (key: string) => void;
+  updateItem: (key: string, patch: Partial<CartItem>) => void;
   clearCart: () => void;
   hasItem: (key: string) => boolean;
   itemCount: number;
@@ -79,6 +80,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((i) => `${i.slug}-${i.selectedLevel}` !== key));
   }, []);
 
+  // Refreshes a saved line (e.g. a renamed course or new batch timing).
+  const updateItem = useCallback((key: string, patch: Partial<CartItem>) => {
+    setItems((prev) => prev.map((i) => (`${i.slug}-${i.selectedLevel}` === key ? { ...i, ...patch } : i)));
+  }, []);
+
   const clearCart = useCallback(() => {
     setItems([]);
   }, []);
@@ -92,7 +98,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, addItem, removeItem, clearCart, hasItem, itemCount }}
+      value={{ items, addItem, removeItem, updateItem, clearCart, hasItem, itemCount }}
     >
       {children}
     </CartContext.Provider>

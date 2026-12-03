@@ -7,6 +7,7 @@ import { useCurrency } from '@/components/providers/currency-provider';
 import { SUBJECT_SEPARATOR, levelPriceFor, subLevelPriceFor } from '@/lib/pricing';
 import type { ClassSession } from '@/lib/courses';
 import { groupSessions, localTimezoneLabel, sessionsForLevel, sessionsForSubLevel, toLocalSessions } from '@/lib/schedule';
+import { levelSeats, subLevelSeats, type Seats } from '@/lib/seats';
 
 const levelIcons: Record<string, typeof GraduationCap> = {
   'O Level/IGCSE': GraduationCap,
@@ -33,6 +34,8 @@ export function CourseOptions({
   const [schedules, setSchedules] = useState<Record<string, ClassSession[]> | null>(null);
   const [timezone, setTimezone] = useState<string | null>(null);
   const { format, convert, currency } = useCurrency();
+  // The full batch the visitor last tried to pick (shows the "batch is full" message on that card).
+  const [fullNotice, setFullNotice] = useState<string | null>(null);
 
   // Pakistan-time schedules, rendered invisibly until the local times are ready so
   // the cards already have their final height on the first paint.
@@ -64,14 +67,23 @@ export function CourseOptions({
           const selected = selectedLevels.includes(level);
           const Icon = levelIcons[level] ?? GraduationCap;
           const levelPrice = levelPriceFor(course, level);
+          const seats = levelSeats(course, level);
+          const blocked = seats.full && !selected;
           return (
             <button
               key={level}
               type="button"
-              onClick={() => onToggleLevel(level)}
+              onClick={() => {
+                if (blocked) return setFullNotice(level);
+                setFullNotice(null);
+                onToggleLevel(level);
+              }}
+              aria-disabled={blocked || undefined}
               className={`relative rounded-2xl border p-5 text-left transition-all duration-300 ${
                 selected
                   ? 'border-transparent bg-gradient-to-br from-[#6b2f78] to-[#a855c4] text-white shadow-premium-lg'
+                  : blocked
+                  ? 'cursor-not-allowed border-border bg-white text-foreground opacity-80'
                   : 'border-border bg-white text-foreground hover:border-[#b472cc]/60 hover:shadow-premium'
               }`}
             >
@@ -101,7 +113,8 @@ export function CourseOptions({
                 Live {course.name} classes and exam preparation.
               </span>
 
-              <EnrolledStudents count={course.levelPrices?.[level]?.enrolled} selected={selected} />
+              <EnrolledStudents seats={seats} selected={selected} blocked={blocked} />
+              {blocked && fullNotice === level && <FullMessage />}
 
               <BatchTiming sessions={shownSchedules[level]} selected={selected} pending={pending} />
 
@@ -136,14 +149,23 @@ export function CourseOptions({
             {activeSubLevels.map(({ level, sub, key }) => {
               const selected = selectedSubLevels.includes(key);
               const { price: subPrice, originalPrice: subOriginal } = subLevelPriceFor(course, level, sub);
+              const seats = subLevelSeats(course, level, sub);
+              const blocked = seats.full && !selected;
               return (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => onToggleSubLevel(key)}
+                  onClick={() => {
+                    if (blocked) return setFullNotice(key);
+                    setFullNotice(null);
+                    onToggleSubLevel(key);
+                  }}
+                  aria-disabled={blocked || undefined}
                   className={`relative rounded-2xl border p-5 text-left transition-all duration-300 ${
                     selected
                       ? 'border-transparent bg-gradient-to-br from-[#6b2f78] to-[#a855c4] text-white shadow-premium-lg'
+                      : blocked
+                      ? 'cursor-not-allowed border-border bg-white text-foreground opacity-80'
                       : 'border-border bg-white text-foreground hover:border-[#b472cc]/60 hover:shadow-premium'
                   }`}
                 >
@@ -166,7 +188,8 @@ export function CourseOptions({
                     {showLevelOnSubCards ? `${course.name} — ${level}` : `${course.name} — ${sub}`}
                   </span>
 
-                  <EnrolledStudents count={course.subLevelPrices?.[level]?.[sub]?.enrolled} selected={selected} />
+                  <EnrolledStudents seats={seats} selected={selected} blocked={blocked} />
+                  {blocked && fullNotice === key && <FullMessage />}
 
                   <BatchTiming sessions={shownSchedules[key]} selected={selected} pending={pending} />
 
@@ -199,14 +222,34 @@ export function CourseOptions({
   );
 }
 
-// "Enrolled students: 25", set per level / sub-level in the admin; hidden when not set.
-function EnrolledStudents({ count, selected }: { count: number | undefined; selected: boolean }) {
-  if (!count || count <= 0) return null;
+// "Enrolled students: 25 / 30", set per level / sub-level in the admin; hidden when neither is set.
+function EnrolledStudents({ seats, selected, blocked }: { seats: Seats; selected: boolean; blocked: boolean }) {
+  if (seats.enrolled <= 0 && seats.max <= 0) return null;
   return (
-    <span className={`mt-3 flex items-center gap-1.5 pl-2 text-[0.82rem] ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
+    <span className={`mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-2 text-[0.82rem] ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
       <Users className={`h-3.5 w-3.5 shrink-0 ${selected ? 'text-white/70' : 'text-[#b472cc]'}`} />
       Enrolled students:
-      <span className={`font-semibold ${selected ? 'text-white' : 'text-foreground'}`}>{count}</span>
+      <span className={`font-semibold ${selected ? 'text-white' : seats.full ? 'text-red-600' : 'text-foreground'}`}>
+        {seats.max > 0 ? `${seats.enrolled} / ${seats.max}` : seats.enrolled}
+      </span>
+      {blocked && <FullBadge />}
+    </span>
+  );
+}
+
+function FullBadge() {
+  return (
+    <span className="ml-1 shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2.5 py-0.5 text-[0.68rem] font-bold uppercase tracking-wider text-red-600">
+      Batch full
+    </span>
+  );
+}
+
+// Shown on a full card after the visitor tries to pick it.
+function FullMessage() {
+  return (
+    <span role="alert" className="mt-2 block pl-2 text-[0.82rem] font-medium text-red-600">
+      This batch is full. Please choose another level or message us on WhatsApp to join the waiting list.
     </span>
   );
 }

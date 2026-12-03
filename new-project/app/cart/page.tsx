@@ -7,7 +7,6 @@ import { AnimatePresence } from "framer-motion";
 import { Trash2, Send, Loader2, CheckCircle, ArrowRight, ShoppingCart, BookOpen, MessageCircle, Plus, Clock, Calendar } from "lucide-react";
 import { useCart } from "@/components/providers/cart-provider";
 import { advanceVoyageStage } from "@/components/sections/voyage-tracker";
-import { supabase } from "@/lib/supabase";
 import { PageLayout } from "@/components/sections/page-layout";
 import { FloatingSymbols } from "@/components/sections/floating-symbols";
 import { siteConfig } from "@/lib/site-config";
@@ -15,10 +14,12 @@ import { useSiteSettings } from "@/hooks/use-site-settings";
 import { useCurrency } from "@/components/providers/currency-provider";
 import { useSiteData } from "@/components/providers/site-data-provider";
 import { selectionPricePKR } from "@/lib/pricing";
+import { cartKey, checkCartSelection } from "@/lib/cart-check";
+import { sessionsForLevel, sessionsForSubLevel, sessionsSummary, toLocalSessions } from "@/lib/schedule";
 import type { Course } from "@/lib/courses";
 
 export default function CartPage() {
-  const { items, removeItem, clearCart } = useCart();
+  const { items, removeItem, updateItem, clearCart } = useCart();
   const { settings } = useSiteSettings();
   const { format } = useCurrency();
   // Follow the admin menu: if the Courses item is hidden there, the courses pages aren't offered here either.
@@ -35,6 +36,39 @@ export default function CartPage() {
       })
       .catch(() => {});
   }, []);
+
+  // Saved carts can hold courses, levels or sub-levels the admin has since deleted or
+  // unpublished. Once the live course list is in, drop those lines (and say so) and
+  // refresh the rest with the current course name and batch timing.
+  const [removedNames, setRemovedNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!courseList) return;
+    const removed: string[] = [];
+    for (const item of items) {
+      const check = checkCartSelection(courseList, item);
+      if (!check.ok) {
+        removed.push(`${item.name} (${item.selectedLevel})${check.reason === "full" ? " — batch is full" : ""}`);
+        removeItem(cartKey(item));
+        continue;
+      }
+      const sessions = check.subLevel
+        ? sessionsForSubLevel(check.course, check.level, check.subLevel)
+        : sessionsForLevel(check.course, check.level);
+      const batchDays = sessionsSummary(toLocalSessions(sessions)) || undefined;
+      if (item.name !== check.course.name || item.batchDays !== batchDays || item.batchTime || item.batchDuration) {
+        updateItem(cartKey(item), {
+          name: check.course.name,
+          levels: check.course.levels,
+          batchDays,
+          batchTime: undefined,
+          batchDuration: undefined,
+        });
+      }
+    }
+    if (removed.length > 0) setRemovedNames((prev) => Array.from(new Set([...prev, ...removed])));
+    // Re-check only when the course list arrives or the cart's lines change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseList, items.map(cartKey).join("|")]);
 
   const priceFor = (item: (typeof items)[number]): number | null => {
     const course = courseList?.find((c) => c.slug === item.slug);
@@ -68,46 +102,63 @@ export default function CartPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) {
-      setStatus("error");
-      setErrorMessage("Something went wrong. Please try again or reach us on WhatsApp.");
-      return;
-    }
     setStatus("loading");
     setErrorMessage(null);
 
-    const courseLabels = items.map((item) =>
-      item.batchDays || item.batchTime
-        ? `${item.name} (${item.selectedLevel}) — ${[item.batchDays, item.batchTime, item.batchDuration ? `${item.batchDuration} mins` : null].filter(Boolean).join(", ")}`
-        : `${item.name} (${item.selectedLevel})`
-    );
+    // The server checks every line against the live courses before saving.
+    let res: Response;
+    let data: any = null;
+    try {
+      res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          items: items.map((item) => ({
+            slug: item.slug,
+            selectedLevel: item.selectedLevel,
+            batch: [item.batchDays, item.batchTime, item.batchDuration ? `${item.batchDuration} mins` : null].filter(Boolean).join(", "),
+          })),
+        }),
+      });
+      data = await res.json().catch(() => null);
+    } catch {
+      setStatus("error");
+      setErrorMessage("We couldn't submit your registration. Please check your connection and try again, or message us on WhatsApp.");
+      return;
+    }
 
-    const insertPayload = {
-      student_name: form.studentName,
-      parent_name: form.parentName,
-      email: form.studentEmail,
-      phone: form.studentPhone,
-      location: form.location,
-      parent_phone: form.parentPhone,
-      courses: courseLabels,
-      status: "new",
-    };
+    if (res.status === 409 && Array.isArray(data?.stale)) {
+      // Courses removed since they were added: take them out and let the student review.
+      const stale = data.stale as { slug: string; selectedLevel: string; reason?: string }[];
+      const names = stale.map((s) => {
+        const item = items.find((i) => cartKey(i) === cartKey(s));
+        return `${item?.name ?? s.slug} (${s.selectedLevel})${s.reason === "full" ? " — batch is full" : ""}`;
+      });
+      stale.forEach((s) => removeItem(cartKey(s)));
+      setRemovedNames((prev) => Array.from(new Set([...prev, ...names])));
+      setStatus("error");
+      setErrorMessage(
+        stale.length === items.length
+          ? "The courses in your cart are no longer available, so they were removed. Please choose a course again."
+          : "Some courses in your cart are no longer available and were removed. Please review your selection and submit again."
+      );
+      return;
+    }
 
-    const { error } = await supabase.from("registrations").insert(insertPayload);
+    if (!res.ok || !data?.ok) {
+      setStatus("error");
+      setErrorMessage("We couldn't submit your registration. Please try again, or message us on WhatsApp and we'll sign you up manually.");
+      return;
+    }
 
     // Google Sheet backup (fire-and-forget — never blocks the user)
     fetch("https://script.google.com/macros/s/AKfycbwYVP6NuO-FtwsXOtx-D-cn_3_Y78iF7mvUYn93UrPUNUqI6z-hMsIOh3RJe0TldSEK/exec", {
       method: "POST",
       mode: "no-cors",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(insertPayload),
+      body: JSON.stringify(data.payload),
     }).catch(() => {});
-
-    if (error) {
-      setStatus("error");
-      setErrorMessage("We couldn't submit your registration. Please try again, or message us on WhatsApp and we'll sign you up manually.");
-      return;
-    }
 
     setStatus("success");
     clearCart();
@@ -141,6 +192,19 @@ export default function CartPage() {
         {/* Content */}
         <div className="relative z-10 py-20 md:py-24">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          {removedNames.length > 0 && status !== "success" && (
+            <div role="status" className="mb-6 rounded-2xl border border-amber-300/40 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+              <p className="font-semibold">Some courses were removed from your cart because they are no longer available:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {removedNames.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              <p className="mt-1">
+                Please message us on WhatsApp if you need help choosing another course.
+              </p>
+            </div>
+          )}
           <AnimatePresence mode="wait">
             {status === "success" ? (
               <motion.div
