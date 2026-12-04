@@ -1,4 +1,4 @@
-import { supabase, MEDIA_BUCKET } from "./supabase";
+import { supabase, MEDIA_BUCKET, publicStorageUrl } from "./supabase";
 
 /** Metadata for a file uploaded to the media storage bucket. */
 export interface MediaAsset {
@@ -137,9 +137,7 @@ export async function uploadMediaFile(file: File): Promise<{
 
   if (error) throw new Error(error.message);
 
-  const { data: urlData } = supabase.storage
-    .from(MEDIA_BUCKET)
-    .getPublicUrl(path);
+  const urlData = { publicUrl: publicStorageUrl(MEDIA_BUCKET, path) };
 
   // Get dimensions if it's an image
   let width = 0;

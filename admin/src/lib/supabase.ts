@@ -21,13 +21,27 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+// Some mobile networks block *.supabase.co, so the browser talks to Supabase through
+// this site instead: /supabase/* is forwarded to the project (see next.config.ts).
+// The server can reach Supabase directly.
+const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+export const supabaseClientUrl =
+  typeof window === "undefined" ? supabaseUrl : `${window.location.origin}/supabase`;
+
+export const supabase = createClient(supabaseClientUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
+    // Same key as before the proxy, so existing logins stay signed in.
+    storageKey: `sb-${projectRef}-auth-token`,
   },
 });
+
+/** Public link to an uploaded file. Saved links point at Supabase itself (the website uses them too). */
+export function publicStorageUrl(bucket: string, path: string): string {
+  return `${supabaseUrl}/storage/v1/object/public/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
 
 /** Name of the public storage bucket used for media uploads. */
 export const MEDIA_BUCKET = "media";

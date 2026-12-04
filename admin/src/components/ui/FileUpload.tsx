@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Upload, X, FileText, Loader2, Link as LinkIcon } from "lucide-react";
-import { supabase, MEDIA_BUCKET } from "@/lib/supabase";
+import { supabase, MEDIA_BUCKET, publicStorageUrl } from "@/lib/supabase";
 
 interface FileUploadProps {
   /** Current file URL (or null). */
@@ -50,11 +50,7 @@ export function FileUpload({
 
     if (error) throw new Error(error.message);
 
-    const { data: urlData } = supabase.storage
-      .from(MEDIA_BUCKET)
-      .getPublicUrl(path);
-
-    return urlData.publicUrl;
+    return publicStorageUrl(MEDIA_BUCKET, path);
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {

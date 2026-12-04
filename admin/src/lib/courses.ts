@@ -4,7 +4,7 @@
 // Maps between DB snake_case and TS camelCase.
 // ============================================================
 
-import { supabase } from "./supabase";
+import { supabase, supabaseClientUrl } from "./supabase";
 import { WEEK_DAYS } from "./types";
 import type { Course, CourseSectionHeadings, Level, LevelPrice, LevelSchedule, ScheduleSession, Status, SubLevel } from "./types";
 
@@ -173,7 +173,7 @@ function courseToRow(c: Partial<Course>): Partial<CourseRow> {
 // ---------- API ----------
 export async function fetchCourses(): Promise<{ data: Course[]; error: string | null }> {
   // Use a fresh fetch to avoid stale cached results
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const supabaseUrl = supabaseClientUrl;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   const headers = { apikey: anonKey, Authorization: "Bearer " + anonKey };
   try {
